@@ -230,6 +230,27 @@ a {
   opacity: 0.55;
 }
 
+.qr-pill-btn {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, rgba(255, 46, 147, 0.28), rgba(0, 229, 255, 0.22));
+  border: 1px solid rgba(0, 229, 255, 0.5);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.qr-pill-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.12);
+}
+
 /* ==================== MAIN LAYOUT ==================== */
 .app-main {
   position: relative;
