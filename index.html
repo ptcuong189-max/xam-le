@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090912" />
+  <meta name="description" content="MicSpin - App chọn bài hát Karaoke & chỉ định người hát ngẫu nhiên công bằng, kèm link Beat YouTube và vòng quay may mắn." />
+  <title>MicSpin 🎤 Chọn Bài & Người Hát Karaoke</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎤</text></svg>" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Ambient Neon Glow Background -->
+  <div class="bg-ambient" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+  </div>
+
+  <!-- Top Header -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">🎤</div>
+      <div class="brand-text">
+        <h1>MicSpin</h1>
+        <span>Chọn bài &amp; chỉ định người hát</span>
+      </div>
+    </div>
+
+    <!-- Desktop Navigation -->
+    <nav class="desktop-nav" aria-label="Điều hướng chính">
+      <button class="nav-btn active" data-tab="stage">
+        <span class="nav-ico">🎰</span><span>Quay Chọn</span>
+      </button>
+      <button class="nav-btn" data-tab="singers">
+        <span class="nav-ico">👥</span><span>Hội Bạn</span>
+        <span class="nav-badge" id="badge-singers-desk">0</span>
+      </button>
+      <button class="nav-btn" data-tab="songs">
+        <span class="nav-ico">🎵</span><span>Kho Bài</span>
+        <span class="nav-badge" id="badge-songs-desk">0</span>
+      </button>
+      <button class="nav-btn" data-tab="queue">
+        <span class="nav-ico">📋</span><span>Hàng Chờ</span>
+        <span class="nav-badge accent" id="badge-queue-desk">0</span>
+      </button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button class="icon-btn" id="btn-sound" title="Bật/tắt âm thanh hiệu ứng" aria-label="Âm thanh">
+        🔊
+      </button>
+      <button class="icon-btn" id="btn-share" title="Chia sẻ QR / Link phòng" aria-label="Chia sẻ">
+        📱
+      </button>
+      <button class="icon-btn hide-mobile" id="btn-tv-mode" title="Chế độ chiếu TV / Toàn màn hình" aria-label="Chế độ chiếu TV">
+        📺
+      </button>
+    </div>
+  </header>
+
+  <!-- Main App Container -->
+  <main class="app-main">
+    <!-- ==================== TAB 1: QUAY CHỌN (STAGE) ==================== -->
+    <section class="tab-panel active" id="tab-stage" aria-label="Sân khấu quay chọn">
+      <!-- Now Playing Mini Bar -->
+      <div class="now-playing-bar hidden" id="stage-now-playing">
+        <div class="np-pulse"></div>
+        <div class="np-info">
+          <div class="np-label">ĐANG LÊN MIC</div>
+          <div class="np-text" id="stage-np-text">...</div>
+        </div>
+        <div class="np-actions">
+          <a class="btn-chip btn-yt-mini" id="stage-np-yt" href="#" target="_blank" rel="noopener">▶️ Beat</a>
+          <button class="btn-chip btn-done-mini" id="stage-np-done">✅ Xong</button>
+        </div>
+      </div>
+
+      <!-- Mode & Visual Style Row -->
+      <div class="stage-controls">
+        <div class="segmented" role="group" aria-label="Chế độ hát">
+          <button class="seg-btn active" data-mode="solo">🎤 Đơn ca</button>
+          <button class="seg-btn" data-mode="duet">👫 Song ca</button>
+          <button class="seg-btn" data-mode="group">🔥 Cả bàn</button>
+        </div>
+
+        <div class="segmented visual-toggle" role="group" aria-label="Kiểu hiển thị">
+          <button class="seg-btn active" data-visual="wheel">🎡 Vòng quay</button>
+          <button class="seg-btn" data-visual="slot">🎰 Quay số</button>
+        </div>
+      </div>
+
+      <!-- Genre Filter Strip -->
+      <div class="genre-strip" id="stage-genre-strip" role="listbox" aria-label="Lọc thể loại nhạc"></div>
+
+      <!-- Smart Options Row -->
+      <div class="options-row">
+        <button class="opt-pill active" id="opt-fairplay" title="Ưu tiên người hát ít bài nhất">
+          ⚖️ Chia đều lượt
+        </button>
+        <button class="opt-pill active" id="opt-norepeat" title="Không quay trùng bài đã hát tối nay">
+          🚫 Tránh trùng bài
+        </button>
+        <button class="opt-pill active" id="opt-matchtone" title="Ưu tiên bài hợp giọng Nam/Nữ của người được chọn">
+          🎯 Khớp giọng
+        </button>
+        <button class="opt-pill" id="opt-challenge" title="Thêm 1 thử thách vui nhộn cho người hát">
+          🎲 Thử thách vui
+        </button>
+      </div>
+
+      <!-- Warning if not enough singers -->
+      <div class="alert-banner hidden" id="stage-singer-warning">
+        <span id="stage-warning-text">Bạn chưa thêm thành viên nào!</span>
+        <button class="btn-sm btn-primary" id="btn-goto-singers">➕ Thêm hội bạn</button>
+      </div>
+
+      <!-- STAGE HERO: Wheel OR Slot -->
+      <div class="stage-card">
+        <!-- WHEEL VIEW -->
+        <div class="wheel-layout" id="view-wheel">
+          <div class="wheel-column">
+            <div class="wheel-stage">
+              <div class="wheel-pointer" id="wheel-pointer" aria-hidden="true">▼</div>
+              <canvas id="wheel-canvas" width="360" height="360"></canvas>
+              <button class="wheel-center-btn" id="btn-wheel-center" aria-label="Quay ngay">
+                <span>QUAY</span>
+              </button>
+            </div>
+            <div class="reel-lock-bar">
+              <button class="lock-pill" id="btn-lock-singer-wheel" title="Khóa người hát cố định">
+                🔓 Tự chọn người hát
+              </button>
+            </div>
+          </div>
+
+          <div class="song-side-column">
+            <div class="reel-box song-reel-box" id="wheel-song-box">
+              <div class="reel-header">
+                <span class="reel-tag">🎵 BÀI HÁT CHỈ ĐỊNH</span>
+                <button class="lock-icon-btn" id="btn-lock-song-wheel" title="Khóa hoặc chọn bài cố định">🔓</button>
+              </div>
+              <div class="reel-display" id="wheel-song-display">
+                <div class="reel-placeholder">Nhấn <strong>QUAY NGAY</strong> để chọn bài và gọi tên ca sĩ!</div>
+              </div>
+              <div class="reel-meta" id="wheel-song-meta"></div>
+            </div>
+
+            <div class="pool-summary" id="stage-pool-summary"></div>
+          </div>
+        </div>
+
+        <!-- SLOT VIEW -->
+        <div class="slot-layout hidden" id="view-slot">
+          <div class="slot-grid">
+            <div class="reel-box singer-reel-box" id="slot-singer-box">
+              <div class="reel-header">
+                <span class="reel-tag">🎤 NGƯỜI HÁT</span>
+                <button class="lock-icon-btn" id="btn-lock-singer-slot" title="Khóa hoặc chọn người cố định">🔓</button>
+              </div>
+              <div class="reel-display" id="slot-singer-display">
+                <div class="reel-placeholder">Ai sẽ lên mic?</div>
+              </div>
+              <div class="reel-meta" id="slot-singer-meta"></div>
+            </div>
+
+            <div class="slot-connector" aria-hidden="true">⚡</div>
+
+            <div class="reel-box song-reel-box" id="slot-song-box">
+              <div class="reel-header">
+                <span class="reel-tag">🎵 BÀI HÁT</span>
+                <button class="lock-icon-btn" id="btn-lock-song-slot" title="Khóa hoặc chọn bài cố định">🔓</button>
+              </div>
+              <div class="reel-display" id="slot-song-display">
+                <div class="reel-placeholder">Hát bài gì đây?</div>
+              </div>
+              <div class="reel-meta" id="slot-song-meta"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Giant Primary Spin Button -->
+        <div class="spin-cta-wrap">
+          <button class="btn-spin" id="btn-spin">
+            <span class="spin-icon">🎰</span>
+            <span class="spin-label" id="btn-spin-label">QUAY CHỌN NGAY!</span>
+          </button>
+          <div class="spin-hint hide-mobile">Mẹo: Nhấn phím <kbd>Space</kbd> để quay nhanh</div>
+        </div>
+      </div>
+
+      <!-- RESULT SPOTLIGHT CARD -->
+      <div class="result-card hidden" id="result-card" aria-live="polite">
+        <div class="result-badge">🎉 TỚI LƯỢT LÊN MIC!</div>
+        <div class="result-singer-row" id="result-singers"></div>
+        <div class="result-song-block">
+          <h2 class="result-song-title" id="result-song-title"></h2>
+          <p class="result-song-artist" id="result-song-artist"></p>
+          <div class="result-tags" id="result-tags"></div>
+        </div>
+
+        <div class="challenge-box hidden" id="result-challenge">
+          <span class="challenge-label">🎲 THỬ THÁCH VUI:</span>
+          <span id="result-challenge-text"></span>
+        </div>
+
+        <div class="result-actions-primary">
+          <button class="btn-action btn-queue-add" id="btn-add-queue">
+            🎤 Lên Mic / Vào Hàng Chờ
+          </button>
+          <a class="btn-action btn-youtube" id="btn-yt-beat" href="#" target="_blank" rel="noopener">
+            ▶️ Mở Beat YouTube
+          </a>
+        </div>
+
+        <div class="result-actions-secondary">
+          <button class="btn-ghost" id="btn-reroll-song">🔄 Đổi bài khác</button>
+          <button class="btn-ghost" id="btn-reroll-singer">🔄 Đổi người hát</button>
+          <button class="btn-ghost" id="btn-copy-song">📋 Copy tên bài</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: HỘI BẠN (SINGERS) ==================== -->
+    <section class="tab-panel" id="tab-singers" aria-label="Quản lý hội bạn đi hát">
+      <div class="panel-header">
+        <div>
+          <h2>👥 Hội Bạn Đi Hát</h2>
+          <p class="muted">Thêm tên mọi người để hệ thống chia lượt hát công bằng</p>
+        </div>
+      </div>
+
+      <!-- Sample Notice -->
+      <div class="sample-banner hidden" id="sample-banner">
+        <span>✨ Đang có sẵn 4 tên mẫu để bạn quay thử ngay.</span>
+        <button class="btn-sm btn-outline" id="btn-clear-sample">🧹 Xóa mẫu &amp; nhập nhóm mình</button>
+      </div>
+
+      <!-- Add Singer Form -->
+      <form class="add-singer-card" id="form-add-singer">
+        <div class="add-singer-row">
+          <input
+            type="text"
+            id="input-singer-name"
+            class="text-input"
+            placeholder="Nhập tên (VD: Tuấn, Minh, Hoa, Linh...)"
+            autocomplete="off"
+          />
+          <select id="select-singer-voice" class="select-input" aria-label="Giọng hát">
+            <option value="both">Giọng: Chung</option>
+            <option value="nam">Nam</option>
+            <option value="nu">Nữ</option>
+          </select>
+          <button type="submit" class="btn-primary">➕ Thêm</button>
+        </div>
+        <div class="input-tip">
+          💡 Mẹo: Gõ nhiều tên cách nhau bằng dấu phẩy <code>,</code> để thêm cả bàn trong 1 giây!
+        </div>
+      </form>
+
+      <!-- Singer Toolbar -->
+      <div class="toolbar-row">
+        <div class="toolbar-stat" id="singers-summary">0 thành viên</div>
+        <div class="toolbar-btns">
+          <button class="btn-sm btn-outline" id="btn-reset-counts">🔄 Reset số lượt</button>
+          <button class="btn-sm btn-danger-ghost" id="btn-clear-singers">🗑️ Xóa hết</button>
+        </div>
+      </div>
+
+      <!-- Singers List -->
+      <div class="singers-grid" id="singers-list"></div>
+    </section>
+
+    <!-- ==================== TAB 3: KHO BÀI HÁT (SONGS) ==================== -->
+    <section class="tab-panel" id="tab-songs" aria-label="Kho bài hát karaoke">
+      <div class="panel-header">
+        <div>
+          <h2>🎵 Kho Bài Hát Karaoke</h2>
+          <p class="muted">Tìm bài không dấu, bấm 🎲 để random người hát cho bài bất kỳ</p>
+        </div>
+        <button class="btn-primary" id="btn-open-add-song">➕ Thêm bài</button>
+      </div>
+
+      <!-- Search & Quick Filter -->
+      <div class="search-box-wrap">
+        <span class="search-ico">🔍</span>
+        <input
+          type="search"
+          id="input-song-search"
+          class="search-input"
+          placeholder="Tìm tên bài hoặc ca sĩ (gõ không dấu OK)..."
+          autocomplete="off"
+        />
+        <button class="search-clear hidden" id="btn-clear-search" aria-label="Xóa tìm kiếm">✕</button>
+      </div>
+
+      <div class="genre-strip" id="library-genre-strip"></div>
+
+      <div class="options-row library-filters">
+        <button class="opt-pill" data-libfilter="hot">🔥 Hit Quốc Dân</button>
+        <button class="opt-pill" data-libfilter="fav">❤️ Yêu thích</button>
+        <button class="opt-pill" data-libfilter="unsung">🆕 Chưa hát</button>
+        <button class="opt-pill" data-libfilter="duet">👫 Song ca</button>
+      </div>
+
+      <div class="toolbar-row">
+        <div class="toolbar-stat" id="songs-count-label">0 bài hát</div>
+        <button class="btn-sm btn-outline hidden" id="btn-reset-sung">🔄 Mở lại bài đã hát</button>
+      </div>
+
+      <div class="songs-list" id="songs-list"></div>
+    </section>
+
+    <!-- ==================== TAB 4: HÀNG CHỜ & LỊCH SỬ (QUEUE) ==================== -->
+    <section class="tab-panel" id="tab-queue" aria-label="Hàng chờ và lịch sử hát">
+      <div class="panel-header">
+        <div>
+          <h2>📋 Hàng Chờ &amp; Đêm Nhạc</h2>
+          <p class="muted">Theo dõi ai đang cầm mic và thứ tự lên sân khấu</p>
+        </div>
+        <button class="btn-sm btn-outline" id="btn-copy-lineup">📋 Copy gửi Zalo</button>
+      </div>
+
+      <!-- Now Playing Spotlight -->
+      <div class="queue-section">
+        <h3 class="section-title">🔴 ĐANG HÁT</h3>
+        <div id="queue-now-playing"></div>
+      </div>
+
+      <!-- Up Next -->
+      <div class="queue-section">
+        <div class="section-title-row">
+          <h3 class="section-title">⏳ SẮP LÊN MIC (<span id="queue-upnext-count">0</span>)</h3>
+          <button class="btn-sm btn-danger-ghost hidden" id="btn-clear-queue">Xóa hàng chờ</button>
+        </div>
+        <div id="queue-list"></div>
+      </div>
+
+      <!-- Leaderboard & History -->
+      <div class="queue-section">
+        <div class="section-title-row">
+          <h3 class="section-title">🏆 BẢNG VÀNG &amp; ĐÃ HÁT (<span id="history-count">0</span>)</h3>
+          <button class="btn-sm btn-danger-ghost hidden" id="btn-clear-history">Xóa lịch sử</button>
+        </div>
+        <div class="leaderboard-strip" id="leaderboard-strip"></div>
+        <div id="history-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="mobile-nav" aria-label="Điều hướng di động">
+    <button class="mnav-btn active" data-tab="stage">
+      <span class="mnav-ico">🎰</span>
+      <span class="mnav-lbl">Quay Chọn</span>
+    </button>
+    <button class="mnav-btn" data-tab="singers">
+      <span class="mnav-ico">👥</span>
+      <span class="mnav-lbl">Hội Bạn</span>
+      <span class="mnav-badge" id="badge-singers-mob">0</span>
+    </button>
+    <button class="mnav-btn" data-tab="songs">
+      <span class="mnav-ico">🎵</span>
+      <span class="mnav-lbl">Kho Bài</span>
+      <span class="mnav-badge" id="badge-songs-mob">0</span>
+    </button>
+    <button class="mnav-btn" data-tab="queue">
+      <span class="mnav-ico">📋</span>
+      <span class="mnav-lbl">Hàng Chờ</span>
+      <span class="mnav-badge accent" id="badge-queue-mob">0</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Modal: Add Custom Song(s) -->
+  <div class="modal-backdrop hidden" id="modal-add-song" role="dialog" aria-modal="true" aria-labelledby="modal-add-song-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-add-song-title">➕ Thêm Bài Hát Mới</h3>
+        <button class="modal-close" data-close="modal-add-song" aria-label="Đóng">✕</button>
+      </div>
+
+      <div class="segmented modal-tabs">
+        <button class="seg-btn active" data-addmode="single">Thêm 1 bài</button>
+        <button class="seg-btn" data-addmode="bulk">Dán nhiều bài</button>
+      </div>
+
+      <form id="form-add-song-single" class="modal-form">
+        <label class="field-label">
+          <span>Tên bài hát *</span>
+          <input type="text" id="new-song-title" class="text-input" placeholder="VD: Cắt Đôi Nỗi Sầu" required />
+        </label>
+        <label class="field-label">
+          <span>Ca sĩ (tuỳ chọn)</span>
+          <input type="text" id="new-song-artist" class="text-input" placeholder="VD: Tăng Duy Tân" />
+        </label>
+        <div class="field-row-2">
+          <label class="field-label">
+            <span>Thể loại</span>
+            <select id="new-song-genre" class="select-input">
+              <option value="custom">⭐ Tự thêm</option>
+              <option value="quay">🔥 Nhạc Quẩy</option>
+              <option value="ballad">💔 Ballad / Trẻ</option>
+              <option value="huyenthoai">👑 8x-9x Huyền Thoại</option>
+              <option value="bolero">🎙️ Bolero / Trữ Tình</option>
+              <option value="songca">👫 Song Ca / Cả Bàn</option>
+              <option value="rap">⚡ Rap / Gen Z</option>
+              <option value="usuk">🌍 US-UK / Quốc Tế</option>
+            </select>
+          </label>
+          <label class="field-label">
+            <span>Giọng phù hợp</span>
+            <select id="new-song-tone" class="select-input">
+              <option value="both">Nam/Nữ đều hợp</option>
+              <option value="nam">Giọng Nam</option>
+              <option value="nu">Giọng Nữ</option>
+            </select>
+          </label>
+        </div>
+        <label class="checkbox-label">
+          <input type="checkbox" id="new-song-duet" />
+          <span>Bài song ca / tốp ca</span>
+        </label>
+        <button type="submit" class="btn-primary btn-full">💾 Lưu vào kho bài</button>
+      </form>
+
+      <form id="form-add-song-bulk" class="modal-form hidden">
+        <label class="field-label">
+          <span>Mỗi dòng 1 bài theo dạng: <code>Tên bài - Ca sĩ</code></span>
+          <textarea id="bulk-songs-input" class="textarea-input" rows="6" placeholder="Ví dụ:&#10;Tái Sinh - Tùng Dương&#10;Mất Kết Nối - Dương Domic&#10;Cơn Mưa Ngang Qua - Sơn Tùng"></textarea>
+        </label>
+        <button type="submit" class="btn-primary btn-full">💾 Thêm tất cả vào kho</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Assign Singer Manually (or Lock Singer) -->
+  <div class="modal-backdrop hidden" id="modal-assign" role="dialog" aria-modal="true" aria-labelledby="modal-assign-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-assign-title">👤 Chọn Người Hát</h3>
+        <button class="modal-close" data-close="modal-assign" aria-label="Đóng">✕</button>
+      </div>
+      <div class="assign-song-preview" id="assign-song-preview"></div>
+      <p class="muted small-note" id="assign-help-text">Chọn 1 hoặc 2 người (song ca) để chỉ định hát bài này:</p>
+      <div class="assign-chips" id="assign-singer-chips"></div>
+      <div class="modal-footer-btns">
+        <button class="btn-outline" id="btn-assign-random">🎲 Chọn ngẫu nhiên</button>
+        <button class="btn-primary" id="btn-assign-confirm">✅ Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Share QR & Room Link -->
+  <div class="modal-backdrop hidden" id="modal-share" role="dialog" aria-modal="true" aria-labelledby="modal-share-title">
+    <div class="modal-card share-modal">
+      <div class="modal-header">
+        <h3 id="modal-share-title">📱 Chia Sẻ Phòng Karaoke</h3>
+        <button class="modal-close" data-close="modal-share" aria-label="Đóng">✕</button>
+      </div>
+      <p class="muted small-note">Cho hội bạn quét mã QR để mở ngay trên điện thoại (kèm sẵn tên nhóm &amp; hàng chờ hiện tại!)</p>
+
+      <div class="segmented modal-tabs">
+        <button class="seg-btn active" data-sharemode="room">📦 Kèm nhóm &amp; hàng chờ</button>
+        <button class="seg-btn" data-sharemode="clean">🔗 Link App trống</button>
+      </div>
+
+      <div class="qr-box" id="qr-container"></div>
+
+      <div class="share-url-row">
+        <input type="text" id="share-url-input" class="text-input" readonly />
+        <button class="btn-primary" id="btn-copy-share-url">📋 Copy</button>
+      </div>
+      <button class="btn-outline btn-full hidden" id="btn-native-share">📤 Gửi qua Zalo / Messenger...</button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <!-- TV Mode Exit Pill -->
+  <button class="tv-exit-btn hidden" id="btn-exit-tv">✕ Thoát chế độ Chiếu TV</button>
+
+  <script src="./vendor-qrcode.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
