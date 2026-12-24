@@ -149,7 +149,7 @@ function defaultState() {
     singers: buildCoreSingers(),
     isSampleSingers: false,
     customSongs: [],
-    favIds: ['q01', 'q06', 'b01', 'h01', 's01'],
+    favIds: ['s001', 's009', 's091', 's261', 's472'],
     sungSongIds: [],
     nowPlaying: null,
     queue: [],
@@ -181,6 +181,7 @@ let lightboxSingerId = null;
 // Library filters
 let libSearch = '';
 let libGenre = 'all';
+let libVisibleLimit = 80;
 const libFlags = { hot: false, fav: false, unsung: false, duet: false };
 
 // Assign Modal state
@@ -1207,7 +1208,7 @@ function renderSongsTab() {
     if (libFlags.duet && !song.duet) return false;
 
     if (qNorm) {
-      const hay = normalizeVietnamese(`${song.title} ${song.artist}`);
+      const hay = song._norm || normalizeVietnamese(`${song.title} ${song.artist}`);
       if (!hay.includes(qNorm)) return false;
     }
     return true;
@@ -1222,12 +1223,16 @@ function renderSongsTab() {
     return;
   }
 
-  list.innerHTML = filtered
-    .map((song) => {
-      const g = getGenreInfo(song.genre);
-      const isFav = favSet.has(song.id);
-      const isSung = sungSet.has(song.id);
-      return `
+  const visible = filtered.slice(0, libVisibleLimit);
+  const remaining = filtered.length - visible.length;
+
+  list.innerHTML =
+    visible
+      .map((song) => {
+        const g = getGenreInfo(song.genre);
+        const isFav = favSet.has(song.id);
+        const isSung = sungSet.has(song.id);
+        return `
       <div class="song-row ${isSung ? 'sung' : ''}" data-song-id="${song.id}">
         <div class="song-row-info">
           <div class="song-row-title">
@@ -1253,8 +1258,14 @@ function renderSongsTab() {
           ${song.custom ? '<button class="row-ico-btn" data-sact="delete" title="Xóa bài tự thêm">🗑️</button>' : ''}
         </div>
       </div>`;
-    })
-    .join('');
+      })
+      .join('') +
+    (remaining > 0
+      ? `<button class="btn-outline btn-full" id="btn-load-more-songs" style="margin-top:8px;">⬇️ Xem thêm ${Math.min(
+          80,
+          remaining
+        )} bài nữa (còn ${remaining} bài)</button>`
+      : '');
 }
 
 // ==================== RENDER TAB 4: QUEUE & HISTORY ====================
@@ -1870,12 +1881,14 @@ function bindEvents() {
   const clearSearchBtn = document.getElementById('btn-clear-search');
   searchInput.addEventListener('input', () => {
     libSearch = searchInput.value;
+    libVisibleLimit = 80;
     clearSearchBtn.classList.toggle('hidden', !libSearch);
     renderSongsTab();
   });
 
   clearSearchBtn.addEventListener('click', () => {
     libSearch = '';
+    libVisibleLimit = 80;
     searchInput.value = '';
     clearSearchBtn.classList.add('hidden');
     renderSongsTab();
@@ -1885,6 +1898,7 @@ function bindEvents() {
     const btn = e.target.closest('[data-lib-genre]');
     if (!btn) return;
     libGenre = btn.dataset.libGenre;
+    libVisibleLimit = 80;
     renderSongsTab();
   });
 
@@ -1892,6 +1906,7 @@ function bindEvents() {
     b.addEventListener('click', () => {
       const key = b.dataset.libfilter;
       libFlags[key] = !libFlags[key];
+      libVisibleLimit = 80;
       renderSongsTab();
     });
   });
@@ -1904,6 +1919,11 @@ function bindEvents() {
   });
 
   document.getElementById('songs-list').addEventListener('click', (e) => {
+    if (e.target.id === 'btn-load-more-songs') {
+      libVisibleLimit += 80;
+      renderSongsTab();
+      return;
+    }
     const row = e.target.closest('.song-row');
     if (!row) return;
     const btn = e.target.closest('[data-sact]');
