@@ -805,6 +805,239 @@ kbd {
   color: #fff;
   flex-shrink: 0;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+}
+
+.avatar-circle img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Cast Strip on Stage */
+.cast-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cast-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 6px 8px;
+  border-radius: 16px;
+  background: var(--card);
+  border: 1px solid var(--card-border);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  position: relative;
+}
+
+.cast-pill:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 46, 147, 0.55);
+  box-shadow: 0 8px 20px rgba(255, 46, 147, 0.16);
+}
+
+.cast-pill.paused {
+  opacity: 0.42;
+}
+
+.cast-pill.locked {
+  border-color: var(--gold);
+  box-shadow: 0 0 18px rgba(255, 209, 102, 0.28);
+}
+
+.cast-avatar-ring {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  padding: 2px;
+  background: var(--grad-main);
+  position: relative;
+}
+
+.cast-avatar-ring .avatar-circle {
+  width: 100%;
+  height: 100%;
+  border: 2px solid #0f0f22;
+}
+
+.cast-count-badge {
+  position: absolute;
+  bottom: -2px;
+  right: -4px;
+  background: #14142b;
+  border: 1.5px solid var(--gold);
+  color: var(--gold);
+  font-size: 0.65rem;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 999px;
+  line-height: 1.2;
+}
+
+.cast-name {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #fff;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.cast-title {
+  font-size: 0.65rem;
+  color: var(--text-dim);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+/* Result Spotlight Portraits */
+.result-singer-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.result-avatar-halo {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  padding: 3px;
+  background: var(--grad-main);
+  box-shadow: 0 0 28px rgba(255, 46, 147, 0.55), 0 0 42px rgba(0, 229, 255, 0.25);
+  cursor: pointer;
+  transition: transform 0.18s ease;
+}
+
+.result-avatar-halo:hover {
+  transform: scale(1.06);
+}
+
+.result-avatar-halo .avatar-circle {
+  width: 100%;
+  height: 100%;
+  border: 3px solid #121226;
+  font-size: 1.8rem;
+}
+
+.result-singer-name {
+  font-size: 1.28rem;
+  font-weight: 900;
+  color: #fff;
+}
+
+.result-singer-persona {
+  font-size: 0.78rem;
+  color: var(--gold);
+  font-weight: 700;
+  margin-top: -3px;
+}
+
+.slot-avatar-wrap {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  padding: 2px;
+  background: var(--grad-main);
+  margin: 0 auto 6px;
+  box-shadow: 0 0 20px rgba(255, 46, 147, 0.32);
+}
+
+.slot-avatar-wrap .avatar-circle {
+  width: 100%;
+  height: 100%;
+  border: 2px solid #0a0a1a;
+  font-size: 1.3rem;
+}
+
+/* Singer Card Big Portrait */
+.singer-avatar-btn {
+  padding: 0;
+  border-radius: 50%;
+  background: var(--grad-main);
+  padding: 2px;
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+.singer-avatar-btn:hover {
+  transform: scale(1.08);
+}
+
+.singer-avatar-btn .avatar-circle {
+  width: 58px;
+  height: 58px;
+  border: 2px solid #121226;
+  font-size: 1.15rem;
+}
+
+.singer-persona-line {
+  font-size: 0.74rem;
+  color: var(--gold);
+  font-weight: 600;
+  margin-top: 1px;
+}
+
+/* Lightbox Modal */
+.avatar-lightbox-card {
+  max-width: 390px;
+  text-align: center;
+}
+
+.lightbox-img-wrap {
+  width: min(290px, 74vw);
+  aspect-ratio: 1 / 1;
+  margin: 0 auto 14px;
+  border-radius: 22px;
+  padding: 4px;
+  background: var(--grad-main);
+  box-shadow: 0 14px 40px rgba(255, 46, 147, 0.35);
+}
+
+.lightbox-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 18px;
+  object-fit: cover;
+  display: block;
+}
+
+.lightbox-persona {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--gold);
+  margin-bottom: 4px;
+}
+
+.lightbox-stats {
+  font-size: 0.84rem;
+  color: var(--text-dim);
+  margin-bottom: 14px;
+}
+
+.assign-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.assign-chip .avatar-circle {
+  width: 24px;
+  height: 24px;
+  font-size: 0.65rem;
+  border-width: 1.5px;
 }
 
 .result-song-title {
@@ -1742,5 +1975,23 @@ body.tv-mode .result-song-title {
   .seg-btn {
     padding: 7px 10px;
     font-size: 0.8rem;
+  }
+
+  .cast-strip {
+    gap: 6px;
+  }
+
+  .cast-avatar-ring {
+    width: 48px;
+    height: 48px;
+  }
+
+  .cast-title {
+    display: none;
+  }
+
+  .result-avatar-halo {
+    width: 84px;
+    height: 84px;
   }
 }

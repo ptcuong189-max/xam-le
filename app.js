@@ -9,15 +9,15 @@ import {
 } from './songs.js';
 import { launchConfetti, sfx } from './sfx.js';
 
-const STORAGE_KEY = 'micspin_karaoke_v1';
+const STORAGE_KEY = 'xamle_karaoke_v2';
 
 const AVATAR_PALETTE = [
+  '#00c896',
   '#ff2e93',
   '#00b4d8',
   '#9b5de5',
-  '#f15bb5',
-  '#00c896',
   '#ff7b00',
+  '#f15bb5',
   '#4361ee',
   '#e63946',
   '#06d6a0',
@@ -25,16 +25,50 @@ const AVATAR_PALETTE = [
 ];
 
 const WHEEL_COLORS = [
-  '#ff2e93',
+  '#00a878',
+  '#e6257c',
+  '#008ec2',
   '#7b2cbf',
-  '#0096c7',
-  '#e63946',
-  '#00a896',
   '#f77f00',
-  '#3a86ff',
   '#d90429',
-  '#8338ec',
+  '#3a86ff',
   '#2ec4b6',
+];
+
+// Đội hình gốc XÀM LÊ kèm avatar ngộ nghĩnh
+const CORE_CAST = [
+  {
+    key: 'quocanh',
+    name: 'Quốc Anh',
+    voice: 'nam',
+    avatar: './avatars/quocanh.jpg',
+    persona: '🎧 DJ Quẩy Hết Mình',
+    color: '#00c896',
+  },
+  {
+    key: 'le',
+    name: 'Lê',
+    voice: 'nu',
+    avatar: './avatars/le.jpg',
+    persona: '👑 Nữ Hoàng Mic Vàng',
+    color: '#ff2e93',
+  },
+  {
+    key: 'kimanh',
+    name: 'Kim Anh',
+    voice: 'nu',
+    avatar: './avatars/kimanh.jpg',
+    persona: '⭐ Idol Thả Tim',
+    color: '#00b4d8',
+  },
+  {
+    key: 'cuong',
+    name: 'Cường',
+    voice: 'nam',
+    avatar: './avatars/cuong.jpg',
+    persona: '🕺 Ông Hoàng Sân Khấu',
+    color: '#9b5de5',
+  },
 ];
 
 function uid(prefix = 'id') {
@@ -60,16 +94,60 @@ function colorForIndex(i) {
   return AVATAR_PALETTE[i % AVATAR_PALETTE.length];
 }
 
+function findCoreMeta(name) {
+  const norm = normalizeVietnamese(name);
+  return CORE_CAST.find((c) => normalizeVietnamese(c.name) === norm) || null;
+}
+
+function avatarHtml(singer, sizeStyle = '') {
+  const styleAttr = `background:${singer.color || '#ff2e93'};${sizeStyle}`;
+  if (singer.avatar) {
+    return `<span class="avatar-circle" style="${styleAttr}"><img src="${escapeHtml(singer.avatar)}" alt="${escapeHtml(
+      singer.name
+    )}" loading="eager" /></span>`;
+  }
+  return `<span class="avatar-circle" style="${styleAttr}">${escapeHtml(initials(singer.name))}</span>`;
+}
+
+// ==================== AVATAR IMAGE PRELOADER (FOR CANVAS WHEEL) ====================
+const avatarImageCache = new Map();
+
+function preloadAvatarImages() {
+  const urls = new Set(CORE_CAST.map((c) => c.avatar));
+  state.singers.forEach((s) => {
+    if (s.avatar) urls.add(s.avatar);
+  });
+  urls.forEach((url) => {
+    if (!url || avatarImageCache.has(url)) return;
+    const img = new Image();
+    img.onload = () => {
+      avatarImageCache.set(url, img);
+      if (activeTab === 'stage' && state.settings.visual === 'wheel') {
+        drawWheel();
+      }
+    };
+    img.src = url;
+  });
+}
+
 // ==================== STATE ====================
+function buildCoreSingers() {
+  return CORE_CAST.map((c) => ({
+    id: `core_${c.key}`,
+    name: c.name,
+    voice: c.voice,
+    avatar: c.avatar,
+    persona: c.persona,
+    active: true,
+    sungCount: 0,
+    color: c.color,
+  }));
+}
+
 function defaultState() {
   return {
-    singers: [
-      { id: uid('sg'), name: 'Anh Tuấn', voice: 'nam', active: true, sungCount: 0, color: AVATAR_PALETTE[0] },
-      { id: uid('sg'), name: 'Minh', voice: 'nam', active: true, sungCount: 0, color: AVATAR_PALETTE[1] },
-      { id: uid('sg'), name: 'Linh', voice: 'nu', active: true, sungCount: 0, color: AVATAR_PALETTE[2] },
-      { id: uid('sg'), name: 'Hoa', voice: 'nu', active: true, sungCount: 0, color: AVATAR_PALETTE[4] },
-    ],
-    isSampleSingers: true,
+    singers: buildCoreSingers(),
+    isSampleSingers: false,
     customSongs: [],
     favIds: ['q01', 'q06', 'b01', 'h01', 's01'],
     sungSongIds: [],
@@ -94,10 +172,11 @@ let state = loadState();
 // Transient UI state
 let activeTab = 'stage';
 let isSpinning = false;
-let lockedSingers = null; // array of singer objects or null
-let lockedSong = null; // song object or null
-let currentResult = null; // { singers, song, challenge, mode, addedToQueue }
+let lockedSingers = null;
+let lockedSong = null;
+let currentResult = null;
 let wheelAngle = 0;
+let lightboxSingerId = null;
 
 // Library filters
 let libSearch = '';
@@ -105,8 +184,18 @@ let libGenre = 'all';
 const libFlags = { hot: false, fav: false, unsung: false, duet: false };
 
 // Assign Modal state
-let assignContext = null; // { type: 'queue-song' | 'lock-singer' | 'change-queue-singer', song?, queueUid?, selectedIds: Set }
+let assignContext = null;
 let shareMode = 'room';
+
+function hydrateSingerMeta(singer) {
+  const meta = findCoreMeta(singer.name);
+  if (!meta) return singer;
+  return {
+    ...singer,
+    avatar: singer.avatar || meta.avatar,
+    persona: singer.persona || meta.persona,
+  };
+}
 
 function loadState() {
   const base = defaultState();
@@ -114,11 +203,15 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return base;
     const parsed = JSON.parse(raw);
-    return {
+    const merged = {
       ...base,
       ...parsed,
       settings: { ...base.settings, ...(parsed.settings || {}) },
     };
+    if (Array.isArray(merged.singers)) {
+      merged.singers = merged.singers.map(hydrateSingerMeta);
+    }
+    return merged;
   } catch {
     return base;
   }
@@ -183,14 +276,20 @@ function tryImportSharedRoom() {
     const raw = decodeBase64Url(hash.slice(6));
     const data = JSON.parse(raw);
     if (Array.isArray(data.s) && data.s.length > 0) {
-      state.singers = data.s.map((row, idx) => ({
-        id: uid('sg'),
-        name: String(row[0] || 'Bạn').slice(0, 40),
-        voice: ['nam', 'nu', 'both'].includes(row[1]) ? row[1] : 'both',
-        active: row[2] !== 0,
-        sungCount: Number(row[3]) || 0,
-        color: colorForIndex(idx),
-      }));
+      state.singers = data.s.map((row, idx) => {
+        const name = String(row[0] || 'Bạn').slice(0, 40);
+        const core = findCoreMeta(name);
+        return {
+          id: core ? `core_${core.key}` : uid('sg'),
+          name,
+          voice: ['nam', 'nu', 'both'].includes(row[1]) ? row[1] : core?.voice || 'both',
+          avatar: core?.avatar || null,
+          persona: core?.persona || '',
+          active: row[2] !== 0,
+          sungCount: Number(row[3]) || 0,
+          color: core?.color || colorForIndex(idx),
+        };
+      });
       state.isSampleSingers = false;
     }
     if (Array.isArray(data.c)) {
@@ -223,7 +322,16 @@ function tryImportSharedRoom() {
     const resolveSingers = (names) =>
       (names || []).map((n, idx) => {
         const found = state.singers.find((s) => s.name === n);
-        return found || { id: uid('ext'), name: String(n), voice: 'both', color: colorForIndex(idx) };
+        if (found) return found;
+        const core = findCoreMeta(n);
+        return {
+          id: uid('ext'),
+          name: String(n),
+          voice: core?.voice || 'both',
+          avatar: core?.avatar || null,
+          persona: core?.persona || '',
+          color: core?.color || colorForIndex(idx),
+        };
       });
 
     if (Array.isArray(data.np)) {
@@ -290,8 +398,7 @@ function selectSingers({ excludeIds = [], count = 1 } = {}) {
 
     if (state.settings.fairPlay) {
       const minCount = Math.min(...pool.map((s) => s.sungCount));
-      const fairPool = pool.filter((s) => s.sungCount === minCount);
-      pool = fairPool;
+      pool = pool.filter((s) => s.sungCount === minCount);
     }
 
     const picked = pickRandom(pool);
@@ -302,7 +409,12 @@ function selectSingers({ excludeIds = [], count = 1 } = {}) {
   return chosen;
 }
 
-function getCandidateSongs({ mode = state.settings.mode, genre = state.settings.genre, targetSingers = [], excludeSongId = null } = {}) {
+function getCandidateSongs({
+  mode = state.settings.mode,
+  genre = state.settings.genre,
+  targetSingers = [],
+  excludeSongId = null,
+} = {}) {
   let pool = getAllSongs();
 
   if (genre === 'custom') {
@@ -317,7 +429,6 @@ function getCandidateSongs({ mode = state.settings.mode, genre = state.settings.
 
   let note = '';
 
-  // Avoid already sung or queued songs
   if (state.settings.noRepeat) {
     const blocked = new Set(state.sungSongIds);
     if (state.nowPlaying) blocked.add(state.nowPlaying.song.id);
@@ -331,21 +442,16 @@ function getCandidateSongs({ mode = state.settings.mode, genre = state.settings.
     }
   }
 
-  // Duet preference when in duet mode
   if (mode === 'duet') {
     const duets = pool.filter((s) => s.duet);
-    if (duets.length > 0) {
-      pool = duets;
-    }
+    if (duets.length > 0) pool = duets;
   }
 
-  // Group preference
   if (mode === 'group') {
     const party = pool.filter((s) => s.duet || s.genre === 'quay' || s.genre === 'songca' || s.hot);
     if (party.length > 0) pool = party;
   }
 
-  // Voice tone matching for solo mode
   if (state.settings.matchTone && mode === 'solo' && targetSingers.length === 1) {
     const v = targetSingers[0].voice;
     if (v === 'nam' || v === 'nu') {
@@ -362,7 +468,7 @@ function getCandidateSongs({ mode = state.settings.mode, genre = state.settings.
   return { pool, note };
 }
 
-// ==================== WHEEL CANVAS RENDERER ====================
+// ==================== WHEEL CANVAS RENDERER (WITH FUNNY FACE PORTRAITS!) ====================
 function drawWheel() {
   const canvas = document.getElementById('wheel-canvas');
   if (!canvas) return;
@@ -388,7 +494,6 @@ function drawWheel() {
   const active = getActiveSingers();
   const mode = state.settings.mode;
 
-  // Empty or Group mode display on wheel
   if (mode === 'group') {
     const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, radius);
     grad.addColorStop(0, '#ff2e93');
@@ -403,13 +508,13 @@ function drawWheel() {
     ctx.stroke();
 
     ctx.fillStyle = '#fff';
-    ctx.font = '800 18px "Be Vietnam Pro", sans-serif';
+    ctx.font = '900 17px "Be Vietnam Pro", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('🔥 CẢ BÀN CÙNG HÁT!', cx, cy - 52);
+    ctx.fillText('🔥 CẢ NHÓM XÀM LÊ HÁT!', cx, cy - 54);
     ctx.font = '600 13px "Be Vietnam Pro", sans-serif';
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillText('Nhấn QUAY để chọn bài quẩy', cx, cy + 56);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    ctx.fillText('Nhấn QUAY để chọn bài quẩy', cx, cy + 58);
     ctx.restore();
     return;
   }
@@ -427,7 +532,7 @@ function drawWheel() {
     ctx.font = '700 14px "Be Vietnam Pro", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Thêm hội bạn để quay!', cx, cy - 54);
+    ctx.fillText('Thêm thành viên để quay!', cx, cy - 54);
     ctx.restore();
     return;
   }
@@ -438,6 +543,7 @@ function drawWheel() {
   for (let i = 0; i < n; i++) {
     const start = wheelAngle + i * slice;
     const end = start + slice;
+    const mid = start + slice / 2;
     const singer = active[i];
     const isLockedThis = lockedSingers && lockedSingers.some((ls) => ls.id === singer.id);
 
@@ -446,49 +552,96 @@ function drawWheel() {
     ctx.arc(cx, cy, radius, start, end);
     ctx.closePath();
 
-    ctx.fillStyle = WHEEL_COLORS[i % WHEEL_COLORS.length];
+    ctx.fillStyle = singer.color || WHEEL_COLORS[i % WHEEL_COLORS.length];
     ctx.fill();
 
-    // Subtle dark overlay if another singer is locked
+    // Subtle radial sheen
+    const sheen = ctx.createRadialGradient(cx, cy, radius * 0.15, cx, cy, radius);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = sheen;
+    ctx.fill();
+
     if (lockedSingers && !isLockedThis) {
-      ctx.fillStyle = 'rgba(8, 8, 18, 0.58)';
+      ctx.fillStyle = 'rgba(8, 8, 18, 0.62)';
       ctx.fill();
     }
 
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(10, 10, 24, 0.65)';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(10, 10, 24, 0.72)';
     ctx.stroke();
 
-    // Label
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(start + slice / 2);
-    ctx.textAlign = 'right';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff';
-    const fontSize = n > 10 ? 11 : n > 7 ? 12.5 : 14.5;
-    ctx.font = `800 ${fontSize}px "Be Vietnam Pro", sans-serif`;
-    ctx.shadowColor = 'rgba(0,0,0,0.65)';
-    ctx.shadowBlur = 4;
+    const img = singer.avatar ? avatarImageCache.get(singer.avatar) : null;
 
-    const maxChars = n > 9 ? 10 : 13;
-    const label = singer.name.length > maxChars ? singer.name.slice(0, maxChars - 1) + '…' : singer.name;
-    ctx.fillText(label, radius - 16, 0);
+    if (img && n <= 8) {
+      // Rotate so local (0, -r) points radially outward along midAngle,
+      // making the portrait 100% upright when it lands at the top pointer!
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(mid + Math.PI / 2);
 
-    // Mini sung count dot
-    if (singer.sungCount > 0 && n <= 10) {
-      ctx.font = `700 10px "Be Vietnam Pro", sans-serif`;
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.fillText(`(${singer.sungCount})`, radius - 16, 14);
+      const imgDist = radius * (n <= 4 ? 0.54 : 0.58);
+      const maxChordHalf = imgDist * Math.sin(slice / 2) * 0.8;
+      const imgR = Math.max(16, Math.min(radius * (n <= 4 ? 0.23 : 0.17), maxChordHalf));
+
+      // Name near outer rim (upright at 12 o'clock!)
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      const fontSize = n <= 4 ? 14 : n <= 6 ? 12 : 10.5;
+      ctx.font = `900 ${fontSize}px "Be Vietnam Pro", sans-serif`;
+      ctx.shadowColor = 'rgba(0,0,0,0.8)';
+      ctx.shadowBlur = 5;
+      const maxChars = n <= 5 ? 12 : 9;
+      const label = singer.name.length > maxChars ? singer.name.slice(0, maxChars - 1) + '…' : singer.name;
+      ctx.fillText(label, 0, -(radius * 0.855));
+      ctx.shadowBlur = 0;
+
+      // Circular avatar portrait
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, -imgDist, imgR, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip();
+      ctx.drawImage(img, -imgR, -imgDist - imgR, imgR * 2, imgR * 2);
+      ctx.restore();
+
+      // White glowing ring around portrait
+      ctx.beginPath();
+      ctx.arc(0, -imgDist, imgR, 0, Math.PI * 2);
+      ctx.lineWidth = 2.8;
+      ctx.strokeStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,0.5)';
+      ctx.shadowBlur = 6;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      ctx.restore();
+    } else {
+      // Fallback text radial label for guests without avatar or > 8 slices
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(mid);
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      const fontSize = n > 10 ? 11 : n > 7 ? 12.5 : 14.5;
+      ctx.font = `800 ${fontSize}px "Be Vietnam Pro", sans-serif`;
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 4;
+
+      const maxChars = n > 9 ? 10 : 13;
+      const label = singer.name.length > maxChars ? singer.name.slice(0, maxChars - 1) + '…' : singer.name;
+      ctx.fillText(label, radius - 16, 0);
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // Outer glowing rim & pegs
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.lineWidth = 4;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
   ctx.stroke();
 
   for (let i = 0; i < n; i++) {
@@ -496,7 +649,7 @@ function drawWheel() {
     const px = cx + Math.cos(a) * (radius - 2);
     const py = cy + Math.sin(a) * (radius - 2);
     ctx.beginPath();
-    ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+    ctx.arc(px, py, 3.5, 0, Math.PI * 2);
     ctx.fillStyle = '#ffd166';
     ctx.fill();
   }
@@ -532,7 +685,6 @@ function startSpin({ reroll = 'both' } = {}) {
     }
   }
 
-  // Clear opposite lock if user explicitly clicked reroll song or reroll singer
   if (reroll === 'song' && lockedSong) {
     lockedSong = null;
     renderStageControls();
@@ -550,7 +702,9 @@ function startSpin({ reroll = 'both' } = {}) {
     !(lockedSingers && reroll !== 'singer');
 
   if (mode === 'group') {
-    chosenSingers = [{ id: 'group', name: 'Cả bàn cùng hát 🔥', voice: 'both', color: '#ff2e93' }];
+    chosenSingers = [
+      { id: 'group', name: 'Cả đội XÀM LÊ 🔥', voice: 'both', color: '#ff2e93', persona: '🎤 Đồng ca cháy phòng!' },
+    ];
   } else if (!spinSinger) {
     if (reroll === 'song' && currentResult && currentResult.singers.length > 0) {
       chosenSingers = currentResult.singers;
@@ -597,7 +751,7 @@ function startSpin({ reroll = 'both' } = {}) {
 
   const chosenChallenge = state.settings.enableChallenge ? pickRandom(FUN_CHALLENGES) : null;
 
-  // 3. Prepare animation!
+  // 3. Animate!
   isSpinning = true;
   sfx.ensureCtx();
   updateSpinButtonsUI();
@@ -606,7 +760,6 @@ function startSpin({ reroll = 'both' } = {}) {
   const duration = reroll === 'both' ? 2900 : 1850;
   const startTime = performance.now();
 
-  // Visual elements
   const pointerEl = document.getElementById('wheel-pointer');
   const wheelSongBox = document.getElementById('wheel-song-box');
   const slotSingerBox = document.getElementById('slot-singer-box');
@@ -623,7 +776,6 @@ function startSpin({ reroll = 'both' } = {}) {
     slotSingerBox.classList.add('spinning');
   }
 
-  // Calculate exact wheel target angle if spinning singer on wheel
   const startWheelAngle = wheelAngle;
   let targetWheelAngle = wheelAngle;
   if (useWheel && spinSinger && active.length > 0) {
@@ -633,7 +785,7 @@ function startSpin({ reroll = 'both' } = {}) {
     );
     const twoPi = Math.PI * 2;
     const slice = twoPi / active.length;
-    const jitter = (Math.random() - 0.5) * 0.45; // stays well within ±0.5 slice
+    const jitter = (Math.random() - 0.5) * 0.42;
     const desiredMod = (((-Math.PI / 2 - (primaryIdx + 0.5 + jitter) * slice) % twoPi) + twoPi) % twoPi;
     const curMod = ((startWheelAngle % twoPi) + twoPi) % twoPi;
     let delta = desiredMod - curMod;
@@ -650,7 +802,6 @@ function startSpin({ reroll = 'both' } = {}) {
     const t = Math.min(1, elapsed / duration);
     const eased = 1 - Math.pow(1 - t, 3.8);
 
-    // Wheel spin
     if (useWheel && spinSinger) {
       wheelAngle = startWheelAngle + (targetWheelAngle - startWheelAngle) * eased;
       drawWheel();
@@ -663,7 +814,6 @@ function startSpin({ reroll = 'both' } = {}) {
       }
     }
 
-    // Slot / Song Reel cycling with decelerating step count
     const totalSteps = reroll === 'both' ? 28 : 16;
     const step = Math.floor(eased * totalSteps);
     if (step !== lastReelStep && t < 1) {
@@ -672,8 +822,7 @@ function startSpin({ reroll = 'both' } = {}) {
         sfx.playTick(520 + (1 - t) * 260);
       }
       if (spinSong) {
-        const previewSong = pickRandom(candidatePool);
-        renderSongReels(previewSong);
+        renderSongReels(pickRandom(candidatePool));
       }
       if (spinSinger && !useWheel && active.length > 0) {
         const previewSingers =
@@ -687,7 +836,6 @@ function startSpin({ reroll = 'both' } = {}) {
     if (t < 1) {
       requestAnimationFrame(animate);
     } else {
-      // LANDED!
       if (useWheel && spinSinger) {
         wheelAngle = targetWheelAngle;
         drawWheel();
@@ -714,10 +862,9 @@ function startSpin({ reroll = 'both' } = {}) {
       updateSpinButtonsUI();
 
       sfx.playFanfare();
-      launchConfetti(68);
+      launchConfetti(72);
       if (poolNote) showToast(poolNote, 3200);
 
-      // Smoothly bring result into view on mobile screens
       if (window.innerWidth <= 760) {
         setTimeout(() => {
           document.getElementById('result-card')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -730,11 +877,40 @@ function startSpin({ reroll = 'both' } = {}) {
 }
 
 // ==================== RENDER STAGE ELEMENTS ====================
+function renderCastStrip() {
+  const strip = document.getElementById('stage-cast-strip');
+  if (!strip) return;
+  if (state.singers.length === 0) {
+    strip.classList.add('hidden');
+    return;
+  }
+  strip.classList.remove('hidden');
+  strip.style.gridTemplateColumns = `repeat(${Math.min(state.singers.length, 4)}, minmax(0, 1fr))`;
+
+  strip.innerHTML = state.singers
+    .slice(0, 8)
+    .map((s) => {
+      const isLocked = lockedSingers && lockedSingers.some((ls) => ls.id === s.id);
+      return `
+      <button class="cast-pill ${s.active ? '' : 'paused'} ${isLocked ? 'locked' : ''}" data-cast-id="${s.id}" title="Bấm xem ảnh hoặc quay bài cho ${escapeHtml(
+        s.name
+      )}">
+        <div class="cast-avatar-ring">
+          ${avatarHtml(s)}
+          <span class="cast-count-badge">${s.sungCount}</span>
+        </div>
+        <div class="cast-name">${escapeHtml(s.name)}</div>
+        ${s.persona ? `<div class="cast-title">${escapeHtml(s.persona)}</div>` : ''}
+      </button>`;
+    })
+    .join('');
+}
+
 function renderSongReels(song) {
   const html = song
     ? `<div class="reel-main-title">${escapeHtml(song.title)}</div>
        <div class="reel-sub-title">${escapeHtml(song.artist || 'Karaoke Beat')}</div>`
-    : `<div class="reel-placeholder">Nhấn <strong>QUAY NGAY</strong> để chọn bài!</div>`;
+    : `<div class="reel-placeholder">Nhấn <strong>QUAY NGAY</strong> để gọi tên ca sĩ XÀM LÊ!</div>`;
 
   const meta = song
     ? (() => {
@@ -762,19 +938,18 @@ function renderSingerSlotReel(singers) {
     return;
   }
 
-  const namesHtml = singers
+  const cardsHtml = singers
     .map(
-      (s) =>
-        `<span style="display:inline-flex;align-items:center;gap:7px;margin:2px 4px;">
-          <span class="avatar-circle" style="background:${s.color};width:30px;height:30px;font-size:0.78rem;">${escapeHtml(
-          initials(s.name)
-        )}</span>
-          <span>${escapeHtml(s.name)}</span>
-        </span>`
+      (s) => `
+      <div style="display:flex;flex-direction:column;align-items:center;">
+        <div class="slot-avatar-wrap">${avatarHtml(s)}</div>
+        <div class="reel-main-title" style="font-size:1.18rem;">${escapeHtml(s.name)}</div>
+        ${s.persona ? `<div style="font-size:0.74rem;color:var(--gold);font-weight:700;">${escapeHtml(s.persona)}</div>` : ''}
+      </div>`
     )
-    .join('<span style="color:var(--gold);margin:0 2px;">&amp;</span>');
+    .join('<span style="color:var(--gold);font-weight:900;font-size:1.2rem;margin:0 8px;">&amp;</span>');
 
-  disp.innerHTML = `<div class="reel-main-title" style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;">${namesHtml}</div>`;
+  disp.innerHTML = `<div style="display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px;">${cardsHtml}</div>`;
   const counts = singers
     .filter((s) => s.id !== 'group')
     .map((s) => `<span class="tag">🎤 ${escapeHtml(s.name)}: ${s.sungCount || 0} bài</span>`)
@@ -790,7 +965,6 @@ function renderResultCard() {
   }
 
   card.classList.remove('hidden');
-  // Re-trigger pop animation
   card.style.animation = 'none';
   void card.offsetWidth;
   card.style.animation = '';
@@ -801,9 +975,12 @@ function renderResultCard() {
   document.getElementById('result-singers').innerHTML = singers
     .map(
       (s) => `
-      <div class="singer-spotlight-pill">
-        <div class="avatar-circle" style="background:${s.color}">${escapeHtml(initials(s.name))}</div>
-        <span>${escapeHtml(s.name)}</span>
+      <div class="result-singer-card">
+        <div class="result-avatar-halo" data-zoom-singer="${escapeHtml(s.id)}">
+          ${avatarHtml(s)}
+        </div>
+        <div class="result-singer-name">${escapeHtml(s.name)}</div>
+        ${s.persona ? `<div class="result-singer-persona">${escapeHtml(s.persona)}</div>` : ''}
       </div>`
     )
     .join('');
@@ -838,7 +1015,6 @@ function renderResultCard() {
     addBtn.style.opacity = '1';
   }
 
-  // Hide reroll singer button in group mode
   document.getElementById('btn-reroll-singer').classList.toggle('hidden', currentResult.mode === 'group');
 }
 
@@ -850,13 +1026,13 @@ function updateSpinButtonsUI() {
   centerBtn.disabled = isSpinning;
 
   if (isSpinning) {
-    label.textContent = 'ĐANG QUAY...';
+    label.textContent = 'ĐANG QUAY XÀM LÊ...';
   } else if (lockedSingers && !lockedSong) {
     label.textContent = `QUAY BÀI CHO ${lockedSingers.map((s) => s.name).join(' & ').toUpperCase()}!`;
   } else if (lockedSong && !lockedSingers && state.settings.mode !== 'group') {
     label.textContent = 'QUAY NGƯỜI HÁT BÀI NÀY!';
   } else if (state.settings.mode === 'group') {
-    label.textContent = 'QUAY BÀI CẢ BÀN CÙNG HÁT!';
+    label.textContent = 'QUAY BÀI CẢ NHÓM XÀM LÊ HÁT!';
   } else if (state.settings.mode === 'duet') {
     label.textContent = 'QUAY CẶP SONG CA & BÀI HÁT!';
   } else {
@@ -865,12 +1041,10 @@ function updateSpinButtonsUI() {
 }
 
 function renderStageControls() {
-  // Mode buttons
   document.querySelectorAll('[data-mode]').forEach((b) => {
     b.classList.toggle('active', b.dataset.mode === state.settings.mode);
   });
 
-  // Visual toggle
   document.querySelectorAll('[data-visual]').forEach((b) => {
     b.classList.toggle('active', b.dataset.visual === state.settings.visual);
   });
@@ -879,7 +1053,6 @@ function renderStageControls() {
   document.getElementById('view-wheel').classList.toggle('hidden', !showWheel);
   document.getElementById('view-slot').classList.toggle('hidden', showWheel);
 
-  // Genre chips on stage
   const genreStrip = document.getElementById('stage-genre-strip');
   genreStrip.innerHTML = GENRES.map(
     (g) =>
@@ -888,13 +1061,11 @@ function renderStageControls() {
       </button>`
   ).join('');
 
-  // Options pills
   document.getElementById('opt-fairplay').classList.toggle('active', state.settings.fairPlay);
   document.getElementById('opt-norepeat').classList.toggle('active', state.settings.noRepeat);
   document.getElementById('opt-matchtone').classList.toggle('active', state.settings.matchTone);
   document.getElementById('opt-challenge').classList.toggle('active', state.settings.enableChallenge);
 
-  // Lock buttons state
   const lockSingerWheel = document.getElementById('btn-lock-singer-wheel');
   const lockSingerSlot = document.getElementById('btn-lock-singer-slot');
   const lockSongWheel = document.getElementById('btn-lock-song-wheel');
@@ -933,7 +1104,8 @@ function renderStageControls() {
     document.getElementById('slot-song-box').classList.remove('locked');
   }
 
-  // Warning banner
+  renderCastStrip();
+
   const active = getActiveSingers();
   const warn = document.getElementById('stage-singer-warning');
   const warnText = document.getElementById('stage-warning-text');
@@ -947,12 +1119,10 @@ function renderStageControls() {
     warn.classList.add('hidden');
   }
 
-  // Pool summary
   const { pool } = getCandidateSongs({ mode: state.settings.mode, genre: state.settings.genre });
   document.getElementById('stage-pool-summary').textContent =
-    `👥 ${active.length} người sẵn sàng · 🎵 ${pool.length} bài phù hợp để quay`;
+    `👥 ${active.length} ca sĩ XÀM LÊ sẵn sàng · 🎵 ${pool.length} bài phù hợp để quay`;
 
-  // Now playing mini bar on stage
   const npBar = document.getElementById('stage-now-playing');
   if (state.nowPlaying) {
     npBar.classList.remove('hidden');
@@ -972,12 +1142,11 @@ function renderStageControls() {
 // ==================== RENDER TAB 2: SINGERS ====================
 function renderSingersTab() {
   const active = getActiveSingers();
-  document.getElementById('sample-banner').classList.toggle('hidden', !state.isSampleSingers || state.singers.length === 0);
   document.getElementById('singers-summary').textContent = `${active.length}/${state.singers.length} đang tham gia`;
 
   const list = document.getElementById('singers-list');
   if (state.singers.length === 0) {
-    list.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Chưa có thành viên nào. Nhập tên hội bạn ở ô phía trên nhé! 🎤</div>`;
+    list.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Chưa có thành viên nào. Bấm <strong>✨ Đội hình gốc</strong> hoặc nhập tên ở trên nhé! 🎤</div>`;
     return;
   }
 
@@ -987,9 +1156,12 @@ function renderSingersTab() {
       return `
       <div class="singer-card ${s.active ? '' : 'paused'}" data-singer-id="${s.id}">
         <div class="singer-card-top">
-          <div class="avatar-circle" style="background:${s.color}">${escapeHtml(initials(s.name))}</div>
+          <button class="singer-avatar-btn" data-action="zoom-avatar" title="Bấm phóng to ảnh ngộ nghĩnh">
+            ${avatarHtml(s)}
+          </button>
           <div class="singer-card-info">
             <div class="singer-name">${escapeHtml(s.name)}</div>
+            ${s.persona ? `<div class="singer-persona-line">${escapeHtml(s.persona)}</div>` : ''}
             <div class="singer-meta">
               <button class="voice-chip" data-action="cycle-voice" title="Bấm để đổi giọng Nam/Nữ">${voiceText}</button>
               <span>🎤 Đã hát: <strong>${s.sungCount}</strong></span>
@@ -1087,10 +1259,9 @@ function renderSongsTab() {
 
 // ==================== RENDER TAB 4: QUEUE & HISTORY ====================
 function renderQueueTab() {
-  // Now Playing
   const npEl = document.getElementById('queue-now-playing');
   if (!state.nowPlaying) {
-    npEl.innerHTML = `<div class="empty-state">Chưa có ai đang cầm mic. Qua tab <strong>🎰 Quay Chọn</strong> để chọn lượt đầu tiên nhé!</div>`;
+    npEl.innerHTML = `<div class="empty-state">Chưa có ai đang cầm mic. Qua tab <strong>🎰 Quay Chọn</strong> để gọi tên ca sĩ XÀM LÊ nhé!</div>`;
   } else {
     const np = state.nowPlaying;
     npEl.innerHTML = `
@@ -1099,10 +1270,8 @@ function renderQueueTab() {
           ${np.singers
             .map(
               (s) =>
-                `<span class="singer-spotlight-pill" style="padding:5px 13px 5px 7px;font-size:0.95rem;">
-                  <span class="avatar-circle" style="background:${s.color};width:28px;height:28px;font-size:0.75rem;">${escapeHtml(
-                  initials(s.name)
-                )}</span>
+                `<span class="singer-spotlight-pill" style="padding:5px 14px 5px 6px;font-size:0.95rem;">
+                  ${avatarHtml(s, 'width:34px;height:34px;font-size:0.78rem;')}
                   <span>${escapeHtml(s.name)}</span>
                 </span>`
             )
@@ -1126,7 +1295,6 @@ function renderQueueTab() {
     `;
   }
 
-  // Up Next
   document.getElementById('queue-upnext-count').textContent = state.queue.length;
   document.getElementById('btn-clear-queue').classList.toggle('hidden', state.queue.length === 0);
 
@@ -1143,7 +1311,10 @@ function renderQueueTab() {
           <div class="queue-item-song">${escapeHtml(item.song.title)} <span style="color:var(--text-dim);font-weight:500;">— ${escapeHtml(
           item.song.artist || ''
         )}</span></div>
-          <div class="queue-item-singer">🎤 ${escapeHtml(item.singers.map((s) => s.name).join(' & '))}</div>
+          <div class="queue-item-singer" style="display:flex;align-items:center;gap:6px;margin-top:4px;">
+            ${item.singers.map((s) => avatarHtml(s, 'width:22px;height:22px;font-size:0.6rem;border-width:1px;')).join('')}
+            <span>${escapeHtml(item.singers.map((s) => s.name).join(' & '))}</span>
+          </div>
         </div>
         <div class="queue-item-actions">
           <button class="row-ico-btn" data-qact="play" title="Lên mic ngay">▶</button>
@@ -1156,7 +1327,6 @@ function renderQueueTab() {
       .join('');
   }
 
-  // Leaderboard
   const lb = document.getElementById('leaderboard-strip');
   const sorted = [...state.singers].filter((s) => s.sungCount > 0).sort((a, b) => b.sungCount - a.sungCount);
   if (sorted.length === 0) {
@@ -1168,6 +1338,7 @@ function renderQueueTab() {
         (s, i) => `
       <div class="lb-pill">
         <span>${medals[i] || '🎤'}</span>
+        ${avatarHtml(s, 'width:24px;height:24px;font-size:0.62rem;border-width:1.5px;')}
         <span>${escapeHtml(s.name)}</span>
         <span style="color:var(--gold);">${s.sungCount} bài</span>
       </div>`
@@ -1175,7 +1346,6 @@ function renderQueueTab() {
       .join('');
   }
 
-  // History
   document.getElementById('history-count').textContent = state.history.length;
   document.getElementById('btn-clear-history').classList.toggle('hidden', state.history.length === 0);
 
@@ -1191,9 +1361,10 @@ function renderQueueTab() {
           <div class="queue-num" style="font-size:0.7rem;color:var(--text-dim);">${timeStr}</div>
           <div class="queue-item-body">
             <div class="queue-item-song">${escapeHtml(item.song.title)}</div>
-            <div class="queue-item-singer" style="color:var(--green);">✅ ${escapeHtml(
-              item.singers.map((s) => s.name).join(' & ')
-            )}</div>
+            <div class="queue-item-singer" style="color:var(--green);display:flex;align-items:center;gap:6px;margin-top:3px;">
+              ${item.singers.map((s) => avatarHtml(s, 'width:20px;height:20px;font-size:0.58rem;border-width:1px;')).join('')}
+              <span>✅ ${escapeHtml(item.singers.map((s) => s.name).join(' & '))}</span>
+            </div>
           </div>
           <a class="row-ico-btn" href="${getYouTubeKaraokeUrl(item.song)}" target="_blank" rel="noopener" title="Mở Beat">▶️</a>
         </div>`;
@@ -1222,6 +1393,7 @@ function updateBadges() {
 }
 
 function renderAll() {
+  preloadAvatarImages();
   updateBadges();
   renderStageControls();
   renderResultCard();
@@ -1261,7 +1433,6 @@ function addToQueue({ song, singers, challenge = null }, startIfIdle = true) {
     showToast(`➕ Đã thêm vào hàng chờ (#${state.queue.length}): ${song.title}`);
   }
 
-  // Increment singer count immediately for fair play rotation
   singers.forEach((p) => {
     const found = state.singers.find((s) => s.id === p.id);
     if (found) found.sungCount += 1;
@@ -1307,6 +1478,19 @@ function closeModal(id) {
   document.getElementById(id).classList.add('hidden');
 }
 
+function openAvatarLightbox(singerId) {
+  const singer = state.singers.find((s) => s.id === singerId);
+  if (!singer || !singer.avatar) return;
+  lightboxSingerId = singer.id;
+  document.getElementById('modal-avatar-name').textContent = `🎤 ${singer.name}`;
+  document.getElementById('modal-avatar-img').src = singer.avatar;
+  document.getElementById('modal-avatar-img').alt = singer.name;
+  document.getElementById('modal-avatar-persona').textContent = singer.persona || 'Ca sĩ XÀM LÊ';
+  const voiceStr = singer.voice === 'nam' ? 'Giọng Nam' : singer.voice === 'nu' ? 'Giọng Nữ' : 'Mọi giọng';
+  document.getElementById('modal-avatar-stats').textContent = `${voiceStr} · Đã hát ${singer.sungCount} bài tối nay`;
+  openModal('modal-avatar');
+}
+
 function openAssignModal(context) {
   assignContext = { ...context, selectedIds: new Set(context.initialIds || []) };
   const titleEl = document.getElementById('modal-assign-title');
@@ -1342,7 +1526,8 @@ function renderAssignChips() {
     .map(
       (s) => `
     <button type="button" class="assign-chip ${assignContext.selectedIds.has(s.id) ? 'selected' : ''}" data-aid="${s.id}">
-      ${escapeHtml(s.name)} <span style="opacity:0.65;font-size:0.75rem;">(${s.sungCount})</span>
+      ${avatarHtml(s)}
+      <span>${escapeHtml(s.name)} <span style="opacity:0.65;font-size:0.75rem;">(${s.sungCount})</span></span>
     </button>`
     )
     .join('');
@@ -1370,7 +1555,6 @@ function updateShareQr() {
       qrBox.innerHTML = `<div style="color:#111;font-size:0.8rem;text-align:center;">Copy link bên dưới để gửi cho bạn bè!</div>`;
     }
   } catch {
-    // Fallback to clean URL if payload too large for QR
     const cleanUrl = buildShareUrl('clean');
     document.getElementById('share-url-input').value = cleanUrl;
     if (typeof window.qrcode === 'function') {
@@ -1399,12 +1583,10 @@ async function copyText(text, okMsg = 'Đã copy!') {
 
 // ==================== EVENT LISTENERS ====================
 function bindEvents() {
-  // Navigation tabs (desktop + mobile)
   document.querySelectorAll('[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  // Topbar actions
   document.getElementById('btn-sound').addEventListener('click', () => {
     state.settings.sound = !state.settings.sound;
     saveState();
@@ -1423,7 +1605,45 @@ function bindEvents() {
   document.getElementById('btn-tv-mode').addEventListener('click', toggleTv);
   document.getElementById('btn-exit-tv').addEventListener('click', toggleTv);
 
-  // Stage mode & visual controls
+  // Cast strip click -> open funny avatar lightbox (or quick spin!)
+  document.getElementById('stage-cast-strip').addEventListener('click', (e) => {
+    const pill = e.target.closest('[data-cast-id]');
+    if (!pill || isSpinning) return;
+    const singer = state.singers.find((s) => s.id === pill.dataset.castId);
+    if (!singer) return;
+    if (singer.avatar) {
+      openAvatarLightbox(singer.id);
+    } else {
+      state.settings.mode = 'solo';
+      lockedSingers = [singer];
+      lockedSong = null;
+      renderStageControls();
+      showToast(`🔒 Đã khóa người hát: ${singer.name}`);
+    }
+  });
+
+  // Lightbox spin-for-this-person button
+  document.getElementById('btn-lightbox-spin').addEventListener('click', () => {
+    const singer = state.singers.find((s) => s.id === lightboxSingerId);
+    closeModal('modal-avatar');
+    if (!singer) return;
+    if (!singer.active) singer.active = true;
+    state.settings.mode = 'solo';
+    lockedSingers = [singer];
+    lockedSong = null;
+    saveState();
+    switchTab('stage');
+    renderStageControls();
+    setTimeout(() => startSpin({ reroll: 'both' }), 150);
+  });
+
+  // Result avatar click -> zoom lightbox
+  document.getElementById('result-singers').addEventListener('click', (e) => {
+    const halo = e.target.closest('[data-zoom-singer]');
+    if (!halo) return;
+    openAvatarLightbox(halo.dataset.zoomSinger);
+  });
+
   document.querySelectorAll('[data-mode]').forEach((b) => {
     b.addEventListener('click', () => {
       if (isSpinning) return;
@@ -1443,7 +1663,6 @@ function bindEvents() {
     });
   });
 
-  // Stage genre filter (delegated)
   document.getElementById('stage-genre-strip').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-stage-genre]');
     if (!btn || isSpinning) return;
@@ -1452,7 +1671,6 @@ function bindEvents() {
     renderStageControls();
   });
 
-  // Stage smart options
   const bindOpt = (id, key) => {
     document.getElementById(id).addEventListener('click', () => {
       state.settings[key] = !state.settings[key];
@@ -1466,11 +1684,8 @@ function bindEvents() {
   bindOpt('opt-challenge', 'enableChallenge');
 
   document.getElementById('btn-goto-singers').addEventListener('click', () => switchTab('singers'));
-
-  // Stage Now Playing bar Done button
   document.getElementById('stage-np-done').addEventListener('click', () => finishNowPlaying(true));
 
-  // Lock singer / song buttons
   const handleLockSinger = () => {
     if (isSpinning) return;
     if (lockedSingers) {
@@ -1502,11 +1717,9 @@ function bindEvents() {
   document.getElementById('btn-lock-song-wheel').addEventListener('click', handleLockSong);
   document.getElementById('btn-lock-song-slot').addEventListener('click', handleLockSong);
 
-  // Spin triggers
   document.getElementById('btn-spin').addEventListener('click', () => startSpin({ reroll: 'both' }));
   document.getElementById('btn-wheel-center').addEventListener('click', () => startSpin({ reroll: 'both' }));
 
-  // Spacebar shortcut on desktop when on stage tab and no modal/input focused
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Space' || activeTab !== 'stage' || isSpinning) return;
     const tag = document.activeElement?.tagName;
@@ -1519,7 +1732,6 @@ function bindEvents() {
     startSpin({ reroll: 'both' });
   });
 
-  // Result card actions
   document.getElementById('btn-add-queue').addEventListener('click', () => {
     if (!currentResult || currentResult.addedToQueue) return;
     currentResult.addedToQueue = true;
@@ -1540,6 +1752,15 @@ function bindEvents() {
   });
 
   // ==================== SINGERS TAB EVENTS ====================
+  document.getElementById('btn-restore-xamle').addEventListener('click', () => {
+    state.singers = buildCoreSingers();
+    lockedSingers = null;
+    saveState();
+    renderAll();
+    sfx.playPop();
+    showToast('✨ Đã khôi phục 4 thành viên XÀM LÊ!');
+  });
+
   document.getElementById('form-add-singer').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = document.getElementById('input-singer-name');
@@ -1551,21 +1772,19 @@ function bindEvents() {
 
     if (rawNames.length === 0) return;
 
-    // If still using untouched sample list & adding multiple names, offer clean switch or just clear sample flag
-    if (state.isSampleSingers) {
-      state.isSampleSingers = false;
-    }
-
     let added = 0;
     rawNames.forEach((name) => {
       if (state.singers.some((s) => normalizeVietnamese(s.name) === normalizeVietnamese(name))) return;
+      const core = findCoreMeta(name);
       state.singers.push({
-        id: uid('sg'),
+        id: core ? `core_${core.key}` : uid('sg'),
         name: name.slice(0, 32),
-        voice,
+        voice: core ? core.voice : voice,
+        avatar: core?.avatar || null,
+        persona: core?.persona || '',
         active: true,
         sungCount: 0,
-        color: colorForIndex(state.singers.length),
+        color: core?.color || colorForIndex(state.singers.length),
       });
       added++;
     });
@@ -1583,12 +1802,9 @@ function bindEvents() {
 
   document.getElementById('btn-clear-sample').addEventListener('click', () => {
     state.singers = [];
-    state.isSampleSingers = false;
     lockedSingers = null;
     saveState();
     renderAll();
-    document.getElementById('input-singer-name').focus();
-    showToast('🧹 Đã xóa danh sách mẫu — mời nhập tên nhóm bạn!');
   });
 
   document.getElementById('btn-reset-counts').addEventListener('click', () => {
@@ -1601,11 +1817,10 @@ function bindEvents() {
   document.getElementById('btn-clear-singers').addEventListener('click', () => {
     if (state.singers.length === 0) return;
     state.singers = [];
-    state.isSampleSingers = false;
     lockedSingers = null;
     saveState();
     renderAll();
-    showToast('🗑️ Đã xóa toàn bộ danh sách thành viên');
+    showToast('🗑️ Đã xóa danh sách — bấm ✨ Đội hình gốc để khôi phục XÀM LÊ');
   });
 
   document.getElementById('singers-list').addEventListener('click', (e) => {
@@ -1619,7 +1834,9 @@ function bindEvents() {
     if (!actBtn) return;
     const action = actBtn.dataset.action;
 
-    if (action === 'cycle-voice') {
+    if (action === 'zoom-avatar') {
+      if (singer.avatar) openAvatarLightbox(singer.id);
+    } else if (action === 'cycle-voice') {
       const order = ['both', 'nam', 'nu'];
       singer.voice = order[(order.indexOf(singer.voice) + 1) % order.length];
       saveState();
@@ -1727,7 +1944,6 @@ function bindEvents() {
     }
   });
 
-  // Add Song Modal
   document.getElementById('btn-open-add-song').addEventListener('click', () => openModal('modal-add-song'));
 
   document.querySelectorAll('[data-addmode]').forEach((b) => {
@@ -1860,7 +2076,7 @@ function bindEvents() {
   });
 
   document.getElementById('btn-copy-lineup').addEventListener('click', () => {
-    const lines = ['🎤 LỊCH HÁT KARAOKE TỐI NAY:'];
+    const lines = ['🎤 LỊCH HÁT KARAOKE XÀM LÊ TỐI NAY:'];
     if (state.nowPlaying) {
       lines.push(
         `🔴 Đang hát: ${state.nowPlaying.singers.map((s) => s.name).join(' & ')} — ${state.nowPlaying.song.title}${
@@ -1879,7 +2095,7 @@ function bindEvents() {
       showToast('Chưa có bài nào trong hàng chờ để copy!');
       return;
     }
-    copyText(lines.join('\n'), '📋 Đã copy lịch hát — dán lên Zalo ngay!');
+    copyText(lines.join('\n'), '📋 Đã copy lịch hát XÀM LÊ — dán lên Zalo ngay!');
   });
 
   // ==================== ASSIGN MODAL EVENTS ====================
@@ -1947,23 +2163,22 @@ function bindEvents() {
   });
 
   document.getElementById('btn-copy-share-url').addEventListener('click', () => {
-    copyText(document.getElementById('share-url-input').value, '🔗 Đã copy link phòng karaoke!');
+    copyText(document.getElementById('share-url-input').value, '🔗 Đã copy link XÀM LÊ!');
   });
 
   document.getElementById('btn-native-share').addEventListener('click', async () => {
     const url = document.getElementById('share-url-input').value;
     try {
       await navigator.share({
-        title: 'MicSpin 🎤 Chọn Bài & Người Hát Karaoke',
-        text: 'Vào chọn bài và quay người hát karaoke cùng tụi mình nè!',
+        title: 'XÀM LÊ 🎤 Chọn Bài & Gọi Tên Karaoke',
+        text: 'Vào vòng quay XÀM LÊ chọn bài và chỉ định người hát nè!',
         url,
       });
     } catch {
-      // user cancelled share sheet
+      // user cancelled
     }
   });
 
-  // Generic modal close
   document.querySelectorAll('[data-close]').forEach((btn) => {
     btn.addEventListener('click', () => closeModal(btn.dataset.close));
   });
@@ -1985,5 +2200,5 @@ const imported = tryImportSharedRoom();
 bindEvents();
 renderAll();
 if (imported) {
-  showToast('🎉 Đã mở phòng Karaoke được chia sẻ từ hội bạn!', 3500);
+  showToast('🎉 Đã mở phòng Karaoke XÀM LÊ được chia sẻ!', 3500);
 }

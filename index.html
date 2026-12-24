@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#090912" />
-  <meta name="description" content="MicSpin - App chọn bài hát Karaoke & chỉ định người hát ngẫu nhiên công bằng, kèm link Beat YouTube và vòng quay may mắn." />
-  <title>MicSpin 🎤 Chọn Bài & Người Hát Karaoke</title>
+  <meta name="description" content="XÀM LÊ - App chọn bài hát Karaoke & chỉ định người hát ngẫu nhiên cho Quốc Anh, Lê, Kim Anh và Cường." />
+  <title>XÀM LÊ 🎤 Karaoke Chọn Bài &amp; Gọi Tên</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
@@ -25,8 +25,8 @@
     <div class="brand">
       <div class="brand-logo" aria-hidden="true">🎤</div>
       <div class="brand-text">
-        <h1>MicSpin</h1>
-        <span>Chọn bài &amp; chỉ định người hát</span>
+        <h1>XÀM LÊ</h1>
+        <span>Karaoke chọn bài &amp; gọi tên hội bạn</span>
       </div>
     </div>
 
@@ -111,6 +111,9 @@
           🎲 Thử thách vui
         </button>
       </div>
+
+      <!-- Cast Strip (Quick funny faces preview) -->
+      <div class="cast-strip" id="stage-cast-strip" aria-label="Thành viên XÀM LÊ"></div>
 
       <!-- Warning if not enough singers -->
       <div class="alert-banner hidden" id="stage-singer-warning">
@@ -228,15 +231,16 @@
     <section class="tab-panel" id="tab-singers" aria-label="Quản lý hội bạn đi hát">
       <div class="panel-header">
         <div>
-          <h2>👥 Hội Bạn Đi Hát</h2>
-          <p class="muted">Thêm tên mọi người để hệ thống chia lượt hát công bằng</p>
+          <h2>👥 Hội XÀM LÊ</h2>
+          <p class="muted">Bấm vào ảnh để phóng to · Có thể thêm bạn mới hoặc tạm nghỉ</p>
         </div>
+        <button class="btn-sm btn-outline" id="btn-restore-xamle">✨ Đội hình gốc</button>
       </div>
 
-      <!-- Sample Notice -->
+      <!-- Sample Notice (kept hidden) -->
       <div class="sample-banner hidden" id="sample-banner">
-        <span>✨ Đang có sẵn 4 tên mẫu để bạn quay thử ngay.</span>
-        <button class="btn-sm btn-outline" id="btn-clear-sample">🧹 Xóa mẫu &amp; nhập nhóm mình</button>
+        <span></span>
+        <button class="btn-sm btn-outline" id="btn-clear-sample"></button>
       </div>
 
       <!-- Add Singer Form -->
@@ -476,6 +480,22 @@
         <button class="btn-primary" id="btn-copy-share-url">📋 Copy</button>
       </div>
       <button class="btn-outline btn-full hidden" id="btn-native-share">📤 Gửi qua Zalo / Messenger...</button>
+    </div>
+  </div>
+
+  <!-- Modal: Avatar Lightbox Preview -->
+  <div class="modal-backdrop hidden" id="modal-avatar" role="dialog" aria-modal="true" aria-labelledby="modal-avatar-name">
+    <div class="modal-card avatar-lightbox-card">
+      <div class="modal-header">
+        <h3 id="modal-avatar-name">🎤 Ca sĩ</h3>
+        <button class="modal-close" data-close="modal-avatar" aria-label="Đóng">✕</button>
+      </div>
+      <div class="lightbox-img-wrap">
+        <img id="modal-avatar-img" src="" alt="Avatar" class="lightbox-avatar-img" />
+      </div>
+      <div class="lightbox-persona" id="modal-avatar-persona"></div>
+      <div class="lightbox-stats" id="modal-avatar-stats"></div>
+      <button class="btn-primary btn-full" id="btn-lightbox-spin">🎯 Quay bài cho người này ngay!</button>
     </div>
   </div>
 
