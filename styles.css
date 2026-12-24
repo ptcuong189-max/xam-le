@@ -365,6 +365,13 @@ a {
   border-radius: 12px;
   padding: 3px;
   gap: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.segmented::-webkit-scrollbar {
+  display: none;
 }
 
 .seg-btn {
@@ -964,6 +971,43 @@ kbd {
   color: var(--gold);
   font-weight: 700;
   margin-top: -3px;
+}
+
+.result-group-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.result-group-avatars {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.result-group-avatars .avatar-circle {
+  width: 58px;
+  height: 58px;
+  margin-left: -12px;
+  border: 3px solid #14142b;
+  box-shadow: 0 4px 16px rgba(255, 46, 147, 0.35);
+}
+
+.result-group-avatars .avatar-circle:first-child {
+  margin-left: 0;
+}
+
+.result-badge.badge-duet {
+  background: rgba(255, 159, 28, 0.2);
+  border-color: rgba(255, 190, 11, 0.65);
+  color: #ffd166;
+}
+
+.result-badge.badge-group {
+  background: rgba(255, 46, 147, 0.24);
+  border-color: rgba(255, 46, 147, 0.75);
+  color: #ffb3da;
 }
 
 .slot-avatar-wrap {

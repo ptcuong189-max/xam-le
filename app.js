@@ -148,6 +148,7 @@ function defaultState() {
   return {
     singers: buildCoreSingers(),
     isSampleSingers: false,
+    mixWheelMigrated: true,
     customSongs: [],
     favIds: ['s001', 's009', 's091', 's261', 's472'],
     sungSongIds: [],
@@ -155,7 +156,7 @@ function defaultState() {
     queue: [],
     history: [],
     settings: {
-      mode: 'solo', // solo | duet | group
+      mode: 'mix', // mix | solo | duet | group
       visual: 'wheel', // wheel | slot
       genre: 'all',
       fairPlay: true,
@@ -209,6 +210,10 @@ function loadState() {
       ...parsed,
       settings: { ...base.settings, ...(parsed.settings || {}) },
     };
+    if (!parsed.mixWheelMigrated) {
+      merged.settings.mode = 'mix';
+      merged.mixWheelMigrated = true;
+    }
     if (Array.isArray(merged.singers)) {
       merged.singers = merged.singers.map(hydrateSingerMeta);
     }
@@ -469,7 +474,51 @@ function getCandidateSongs({
   return { pool, note };
 }
 
-// ==================== WHEEL CANVAS RENDERER (WITH FUNNY FACE PORTRAITS!) ====================
+// ==================== WHEEL SLICES BUILDER & CANVAS RENDERER ====================
+function getWheelSlices() {
+  const active = getActiveSingers();
+  const mode = state.settings.mode;
+  if (mode === 'group' || active.length === 0) return [];
+
+  const soloSlices = active.map((s, idx) => ({
+    kind: 'solo',
+    id: s.id,
+    name: s.name,
+    singer: s,
+    color: s.color || WHEEL_COLORS[idx % WHEEL_COLORS.length],
+  }));
+
+  if (mode !== 'mix') return soloSlices;
+
+  // In 'mix' mode: interleave special "Song ca" & "Tập thể" slices symmetrically on the wheel!
+  const slices = [...soloSlices];
+  const groupSlice = {
+    kind: 'group',
+    id: '__group__',
+    name: 'Tập thể',
+    sub: 'Cả bàn!',
+    emoji: '🔥',
+    color: '#d9046c',
+    colorEnd: '#7b2cbf',
+  };
+
+  if (active.length >= 2) {
+    const duetSlice = {
+      kind: 'duet',
+      id: '__duet__',
+      name: 'Song ca',
+      sub: '2 người',
+      emoji: '👫',
+      color: '#ff8800',
+      colorEnd: '#e63946',
+    };
+    const midIdx = Math.ceil(slices.length / 2);
+    slices.splice(midIdx, 0, duetSlice);
+  }
+  slices.push(groupSlice);
+  return slices;
+}
+
 function drawWheel() {
   const canvas = document.getElementById('wheel-canvas');
   if (!canvas) return;
@@ -538,28 +587,37 @@ function drawWheel() {
     return;
   }
 
-  const n = active.length;
+  const slices = getWheelSlices();
+  const n = slices.length;
   const slice = (Math.PI * 2) / n;
 
   for (let i = 0; i < n; i++) {
     const start = wheelAngle + i * slice;
     const end = start + slice;
     const mid = start + slice / 2;
-    const singer = active[i];
-    const isLockedThis = lockedSingers && lockedSingers.some((ls) => ls.id === singer.id);
+    const item = slices[i];
+    const isLockedThis =
+      lockedSingers && item.kind === 'solo' && lockedSingers.some((ls) => ls.id === item.singer.id);
 
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.arc(cx, cy, radius, start, end);
     ctx.closePath();
 
-    ctx.fillStyle = singer.color || WHEEL_COLORS[i % WHEEL_COLORS.length];
+    if (item.colorEnd) {
+      const spGrad = ctx.createRadialGradient(cx, cy, radius * 0.12, cx, cy, radius);
+      spGrad.addColorStop(0, item.color);
+      spGrad.addColorStop(1, item.colorEnd);
+      ctx.fillStyle = spGrad;
+    } else {
+      ctx.fillStyle = item.color;
+    }
     ctx.fill();
 
     // Subtle radial sheen
     const sheen = ctx.createRadialGradient(cx, cy, radius * 0.15, cx, cy, radius);
     sheen.addColorStop(0, 'rgba(255,255,255,0.16)');
-    sheen.addColorStop(1, 'rgba(0,0,0,0.22)');
+    sheen.addColorStop(1, 'rgba(0,0,0,0.2)');
     ctx.fillStyle = sheen;
     ctx.fill();
 
@@ -568,37 +626,77 @@ function drawWheel() {
       ctx.fill();
     }
 
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = 'rgba(10, 10, 24, 0.72)';
+    ctx.lineWidth = item.kind !== 'solo' ? 3 : 2.2;
+    ctx.strokeStyle = item.kind !== 'solo' ? 'rgba(255, 209, 102, 0.85)' : 'rgba(10, 10, 24, 0.72)';
     ctx.stroke();
 
-    const img = singer.avatar ? avatarImageCache.get(singer.avatar) : null;
-
-    if (img && n <= 8) {
-      // Rotate so local (0, -r) points radially outward along midAngle,
-      // making the portrait 100% upright when it lands at the top pointer!
+    if (item.kind !== 'solo') {
+      // Special Party Slice: Song ca / Tập thể
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(mid + Math.PI / 2);
 
-      const imgDist = radius * (n <= 4 ? 0.54 : 0.58);
-      const maxChordHalf = imgDist * Math.sin(slice / 2) * 0.8;
-      const imgR = Math.max(16, Math.min(radius * (n <= 4 ? 0.23 : 0.17), maxChordHalf));
+      const badgeDist = radius * (n <= 6 ? 0.56 : 0.58);
+      const maxChordHalf = badgeDist * Math.sin(slice / 2) * 0.78;
+      const badgeR = Math.max(15, Math.min(radius * (n <= 6 ? 0.185 : 0.145), maxChordHalf));
 
-      // Name near outer rim (upright at 12 o'clock!)
+      // Bold gold-trimmed title near outer rim
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff5cc';
+      const fontSize = n <= 6 ? 13 : n <= 8 ? 11.5 : 10;
+      ctx.font = `900 ${fontSize}px "Be Vietnam Pro", sans-serif`;
+      ctx.shadowColor = 'rgba(0,0,0,0.85)';
+      ctx.shadowBlur = 5;
+      ctx.fillText(item.name.toUpperCase(), 0, -(radius * 0.855));
+      ctx.shadowBlur = 0;
+
+      // Glowing circular medallion with emoji
+      ctx.beginPath();
+      ctx.arc(0, -badgeDist, badgeR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(12, 10, 28, 0.52)';
+      ctx.fill();
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#ffd166';
+      ctx.stroke();
+
+      ctx.font = `${Math.round(badgeR * 1.05)}px "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+      ctx.fillText(item.emoji, 0, -badgeDist + 1);
+
+      if (n <= 6) {
+        ctx.font = '800 9.5px "Be Vietnam Pro", sans-serif';
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.fillText(item.sub, 0, -(badgeDist - badgeR - 9));
+      }
+
+      ctx.restore();
+      continue;
+    }
+
+    const singer = item.singer;
+    const img = singer.avatar ? avatarImageCache.get(singer.avatar) : null;
+
+    if (img && n <= 10) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(mid + Math.PI / 2);
+
+      const imgDist = radius * (n <= 4 ? 0.54 : 0.57);
+      const maxChordHalf = imgDist * Math.sin(slice / 2) * 0.8;
+      const imgR = Math.max(15, Math.min(radius * (n <= 4 ? 0.23 : n <= 6 ? 0.195 : 0.155), maxChordHalf));
+
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ffffff';
-      const fontSize = n <= 4 ? 14 : n <= 6 ? 12 : 10.5;
+      const fontSize = n <= 4 ? 14 : n <= 6 ? 12.5 : 10.5;
       ctx.font = `900 ${fontSize}px "Be Vietnam Pro", sans-serif`;
       ctx.shadowColor = 'rgba(0,0,0,0.8)';
       ctx.shadowBlur = 5;
-      const maxChars = n <= 5 ? 12 : 9;
+      const maxChars = n <= 6 ? 11 : 9;
       const label = singer.name.length > maxChars ? singer.name.slice(0, maxChars - 1) + '…' : singer.name;
       ctx.fillText(label, 0, -(radius * 0.855));
       ctx.shadowBlur = 0;
 
-      // Circular avatar portrait
       ctx.save();
       ctx.beginPath();
       ctx.arc(0, -imgDist, imgR, 0, Math.PI * 2);
@@ -607,10 +705,9 @@ function drawWheel() {
       ctx.drawImage(img, -imgR, -imgDist - imgR, imgR * 2, imgR * 2);
       ctx.restore();
 
-      // White glowing ring around portrait
       ctx.beginPath();
       ctx.arc(0, -imgDist, imgR, 0, Math.PI * 2);
-      ctx.lineWidth = 2.8;
+      ctx.lineWidth = 2.6;
       ctx.strokeStyle = '#ffffff';
       ctx.shadowColor = 'rgba(0,0,0,0.5)';
       ctx.shadowBlur = 6;
@@ -619,19 +716,18 @@ function drawWheel() {
 
       ctx.restore();
     } else {
-      // Fallback text radial label for guests without avatar or > 8 slices
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(mid);
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ffffff';
-      const fontSize = n > 10 ? 11 : n > 7 ? 12.5 : 14.5;
+      const fontSize = n > 10 ? 11 : n > 7 ? 12 : 14;
       ctx.font = `800 ${fontSize}px "Be Vietnam Pro", sans-serif`;
       ctx.shadowColor = 'rgba(0,0,0,0.65)';
       ctx.shadowBlur = 4;
 
-      const maxChars = n > 9 ? 10 : 13;
+      const maxChars = n > 9 ? 10 : 12;
       const label = singer.name.length > maxChars ? singer.name.slice(0, maxChars - 1) + '…' : singer.name;
       ctx.fillText(label, radius - 16, 0);
       ctx.restore();
@@ -695,35 +791,88 @@ function startSpin({ reroll = 'both' } = {}) {
     renderStageControls();
   }
 
-  // 1. Decide target singers
+  // 1. Decide target singers, resolvedMode ('solo' | 'duet' | 'group') & target wheel slice!
+  const wheelSlices = getWheelSlices();
+  let resolvedMode = mode === 'mix' ? 'solo' : mode;
+  let targetWheelSliceIdx = 0;
   let chosenSingers = [];
+
   const spinSinger =
     mode !== 'group' &&
     reroll !== 'song' &&
     !(lockedSingers && reroll !== 'singer');
 
+  const groupEntry = [
+    { id: 'group', name: 'Cả đội XÀM LÊ 🔥', voice: 'both', color: '#ff2e93', persona: '🎤 Tập thể cùng hát!' },
+  ];
+
   if (mode === 'group') {
-    chosenSingers = [
-      { id: 'group', name: 'Cả đội XÀM LÊ 🔥', voice: 'both', color: '#ff2e93', persona: '🎤 Đồng ca cháy phòng!' },
-    ];
+    resolvedMode = 'group';
+    chosenSingers = groupEntry;
   } else if (!spinSinger) {
     if (reroll === 'song' && currentResult && currentResult.singers.length > 0) {
       chosenSingers = currentResult.singers;
+      resolvedMode = currentResult.mode || (chosenSingers.length === 2 ? 'duet' : 'solo');
     } else if (lockedSingers) {
       chosenSingers = lockedSingers;
+      resolvedMode = lockedSingers.length >= 2 ? 'duet' : 'solo';
     } else {
       chosenSingers = selectSingers({ count: mode === 'duet' ? 2 : 1 });
+      resolvedMode = mode === 'duet' ? 'duet' : 'solo';
+    }
+  } else if (mode === 'mix' && wheelSlices.length > 0) {
+    const prevSliceId =
+      reroll === 'singer' && currentResult
+        ? currentResult.mode === 'group'
+          ? '__group__'
+          : currentResult.mode === 'duet'
+            ? '__duet__'
+            : currentResult.singers[0]?.id
+        : null;
+
+    let slicePool = wheelSlices;
+    if (prevSliceId && wheelSlices.length > 1) {
+      const alt = wheelSlices.filter((sl) => sl.id !== prevSliceId);
+      if (alt.length > 0) slicePool = alt;
+    }
+
+    const rolled = pickRandom(slicePool);
+    if (rolled.kind === 'group') {
+      resolvedMode = 'group';
+      chosenSingers = groupEntry;
+      targetWheelSliceIdx = wheelSlices.findIndex((sl) => sl.kind === 'group');
+    } else if (rolled.kind === 'duet') {
+      resolvedMode = 'duet';
+      const prevIds = reroll === 'singer' && currentResult ? currentResult.singers.map((s) => s.id) : [];
+      chosenSingers = selectSingers({ excludeIds: prevIds, count: 2 });
+      targetWheelSliceIdx = wheelSlices.findIndex((sl) => sl.kind === 'duet');
+    } else {
+      resolvedMode = 'solo';
+      const prevIds =
+        reroll === 'singer' && currentResult && currentResult.mode === 'solo'
+          ? currentResult.singers.map((s) => s.id)
+          : [];
+      chosenSingers = selectSingers({ excludeIds: prevIds, count: 1 });
+      targetWheelSliceIdx = Math.max(
+        0,
+        wheelSlices.findIndex((sl) => sl.kind === 'solo' && sl.id === chosenSingers[0].id)
+      );
     }
   } else {
+    resolvedMode = mode === 'duet' ? 'duet' : 'solo';
     const prevIds =
       reroll === 'singer' && currentResult ? currentResult.singers.map((s) => s.id) : [];
     chosenSingers = selectSingers({
       excludeIds: prevIds,
-      count: mode === 'duet' ? 2 : 1,
+      count: resolvedMode === 'duet' ? 2 : 1,
     });
+    targetWheelSliceIdx = Math.max(
+      0,
+      wheelSlices.findIndex((sl) => sl.kind === 'solo' && sl.id === chosenSingers[0].id)
+    );
   }
 
-  // 2. Decide target song
+  // 2. Decide target song (matches resolvedMode so Song ca -> duet songs, Tập thể -> party songs!)
   const spinSong = reroll !== 'singer' && !(lockedSong && reroll !== 'song');
   let chosenSong = null;
   let candidatePool = getAllSongs();
@@ -740,7 +889,7 @@ function startSpin({ reroll = 'both' } = {}) {
   if (!chosenSong) {
     const prevSongId = currentResult ? currentResult.song.id : null;
     const res = getCandidateSongs({
-      mode,
+      mode: resolvedMode,
       genre: state.settings.genre,
       targetSingers: chosenSingers,
       excludeSongId: prevSongId,
@@ -777,17 +926,15 @@ function startSpin({ reroll = 'both' } = {}) {
     slotSingerBox.classList.add('spinning');
   }
 
+  const sliceCount = wheelSlices.length;
   const startWheelAngle = wheelAngle;
   let targetWheelAngle = wheelAngle;
-  if (useWheel && spinSinger && active.length > 0) {
-    const primaryIdx = Math.max(
-      0,
-      active.findIndex((s) => s.id === chosenSingers[0].id)
-    );
+  if (useWheel && spinSinger && sliceCount > 0) {
     const twoPi = Math.PI * 2;
-    const slice = twoPi / active.length;
+    const slice = twoPi / sliceCount;
     const jitter = (Math.random() - 0.5) * 0.42;
-    const desiredMod = (((-Math.PI / 2 - (primaryIdx + 0.5 + jitter) * slice) % twoPi) + twoPi) % twoPi;
+    const desiredMod =
+      (((-Math.PI / 2 - (targetWheelSliceIdx + 0.5 + jitter) * slice) % twoPi) + twoPi) % twoPi;
     const curMod = ((startWheelAngle % twoPi) + twoPi) % twoPi;
     let delta = desiredMod - curMod;
     if (delta <= 0.05) delta += twoPi;
@@ -795,7 +942,7 @@ function startSpin({ reroll = 'both' } = {}) {
     targetWheelAngle = startWheelAngle + fullTurns + delta;
   }
 
-  let lastWheelIdx = getSliceIndexAtPointer(wheelAngle, active.length);
+  let lastWheelIdx = getSliceIndexAtPointer(wheelAngle, sliceCount);
   let lastReelStep = -1;
 
   function animate(now) {
@@ -806,7 +953,7 @@ function startSpin({ reroll = 'both' } = {}) {
     if (useWheel && spinSinger) {
       wheelAngle = startWheelAngle + (targetWheelAngle - startWheelAngle) * eased;
       drawWheel();
-      const idx = getSliceIndexAtPointer(wheelAngle, active.length);
+      const idx = getSliceIndexAtPointer(wheelAngle, sliceCount);
       if (idx !== lastWheelIdx) {
         lastWheelIdx = idx;
         sfx.playTick(540 + (1 - t) * 280);
@@ -826,11 +973,22 @@ function startSpin({ reroll = 'both' } = {}) {
         renderSongReels(pickRandom(candidatePool));
       }
       if (spinSinger && !useWheel && active.length > 0) {
-        const previewSingers =
-          mode === 'duet' && active.length >= 2
-            ? [pickRandom(active), pickRandom(active)]
-            : [pickRandom(active)];
-        renderSingerSlotReel(previewSingers);
+        if (mode === 'mix') {
+          const previewSl = pickRandom(wheelSlices);
+          if (previewSl.kind === 'group') {
+            renderSingerSlotReel(groupEntry);
+          } else if (previewSl.kind === 'duet' && active.length >= 2) {
+            renderSingerSlotReel([pickRandom(active), pickRandom(active)]);
+          } else {
+            renderSingerSlotReel([previewSl.singer || pickRandom(active)]);
+          }
+        } else {
+          const previewSingers =
+            mode === 'duet' && active.length >= 2
+              ? [pickRandom(active), pickRandom(active)]
+              : [pickRandom(active)];
+          renderSingerSlotReel(previewSingers);
+        }
       }
     }
 
@@ -853,7 +1011,7 @@ function startSpin({ reroll = 'both' } = {}) {
         singers: chosenSingers,
         song: chosenSong,
         challenge: chosenChallenge,
-        mode,
+        mode: resolvedMode,
         addedToQueue: false,
       };
 
@@ -970,12 +1128,35 @@ function renderResultCard() {
   void card.offsetWidth;
   card.style.animation = '';
 
-  const { singers, song, challenge, addedToQueue } = currentResult;
+  const { singers, song, challenge, addedToQueue, mode: resMode } = currentResult;
   const g = getGenreInfo(song.genre);
 
-  document.getElementById('result-singers').innerHTML = singers
-    .map(
-      (s) => `
+  const badgeEl = card.querySelector('.result-badge');
+  badgeEl.classList.remove('badge-duet', 'badge-group');
+  if (resMode === 'group') {
+    badgeEl.textContent = '🔥 KÈO TẬP THỂ — CẢ BÀN QUẨY LÊN!';
+    badgeEl.classList.add('badge-group');
+  } else if (resMode === 'duet') {
+    badgeEl.textContent = '👫 KÈO SONG CA ĐẶC BIỆT!';
+    badgeEl.classList.add('badge-duet');
+  } else {
+    badgeEl.textContent = '🎉 TỚI LƯỢT LÊN MIC!';
+  }
+
+  if (resMode === 'group') {
+    const activeAll = getActiveSingers();
+    document.getElementById('result-singers').innerHTML = `
+      <div class="result-group-cluster">
+        <div class="result-group-avatars">
+          ${activeAll.map((s) => avatarHtml(s)).join('')}
+        </div>
+        <div class="result-singer-name">🔥 Cả đội XÀM LÊ cùng hát!</div>
+        <div class="result-singer-persona">${escapeHtml(activeAll.map((s) => s.name).join(' · '))}</div>
+      </div>`;
+  } else {
+    document.getElementById('result-singers').innerHTML = singers
+      .map(
+        (s) => `
       <div class="result-singer-card">
         <div class="result-avatar-halo" data-zoom-singer="${escapeHtml(s.id)}">
           ${avatarHtml(s)}
@@ -983,8 +1164,9 @@ function renderResultCard() {
         <div class="result-singer-name">${escapeHtml(s.name)}</div>
         ${s.persona ? `<div class="result-singer-persona">${escapeHtml(s.persona)}</div>` : ''}
       </div>`
-    )
-    .join('');
+      )
+      .join(resMode === 'duet' ? '<span style="font-size:1.5rem;font-weight:900;color:var(--gold);align-self:center;">&amp;</span>' : '');
+  }
 
   document.getElementById('result-song-title').textContent = song.title;
   document.getElementById('result-song-artist').textContent = song.artist || 'Karaoke';
@@ -1016,7 +1198,7 @@ function renderResultCard() {
     addBtn.style.opacity = '1';
   }
 
-  document.getElementById('btn-reroll-singer').classList.toggle('hidden', currentResult.mode === 'group');
+  document.getElementById('btn-reroll-singer').classList.toggle('hidden', state.settings.mode === 'group');
 }
 
 function updateSpinButtonsUI() {
@@ -1033,9 +1215,11 @@ function updateSpinButtonsUI() {
   } else if (lockedSong && !lockedSingers && state.settings.mode !== 'group') {
     label.textContent = 'QUAY NGƯỜI HÁT BÀI NÀY!';
   } else if (state.settings.mode === 'group') {
-    label.textContent = 'QUAY BÀI CẢ NHÓM XÀM LÊ HÁT!';
+    label.textContent = 'QUAY BÀI TẬP THỂ CẢ NHÓM HÁT!';
   } else if (state.settings.mode === 'duet') {
     label.textContent = 'QUAY CẶP SONG CA & BÀI HÁT!';
+  } else if (state.settings.mode === 'mix') {
+    label.textContent = 'QUAY VÒNG MAY MẮN XÀM LÊ!';
   } else {
     label.textContent = 'QUAY CHỌN NGAY!';
   }
@@ -1121,8 +1305,9 @@ function renderStageControls() {
   }
 
   const { pool } = getCandidateSongs({ mode: state.settings.mode, genre: state.settings.genre });
+  const mixTag = state.settings.mode === 'mix' ? ' + 👫 Song ca + 🔥 Tập thể' : '';
   document.getElementById('stage-pool-summary').textContent =
-    `👥 ${active.length} ca sĩ XÀM LÊ sẵn sàng · 🎵 ${pool.length} bài phù hợp để quay`;
+    `👥 ${active.length} ca sĩ${mixTag} · 🎵 ${pool.length} bài phù hợp`;
 
   const npBar = document.getElementById('stage-now-playing');
   if (state.nowPlaying) {
